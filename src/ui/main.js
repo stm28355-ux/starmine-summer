@@ -150,6 +150,7 @@ function finishNight() {
     <div class="btns"><button class="kifuda" data-act="master">師匠の一発を見る</button><button class="kifuda" data-act="again">もう一晩</button><button class="han" data-act="home">絵巻へ</button></div>`;
   if (t.first) giftIcon($('result').querySelector('canvas'), c.gift);
   $('result').hidden = false; $('barge').hidden = true; $('task').hidden = true;
+  if (t.won) setTimeout(() => { if (ui.over) { snd.stamp(t.rank); if (t.rank === 3) for (let i = 0; i < 7; i++) setTimeout(() => { if (ui.over) ambient(V.cam + V.vw * (0.12 + Math.random() * 0.76), 50 + Math.random() * 190); }, i * 170); } }, 420);
 }
 function closeNight(next) {
   const id = app.s.night.id, first = G.tally(app.s).first;
@@ -167,27 +168,21 @@ function master() {
     if (tok !== ui.token) return;
     const t0 = performance.now(); let q; do q = it.next(); while (!q.done && performance.now() - t0 < 12);
     if (!q.done) { setTimeout(work, 0); return; }
-    note('盤', '師匠の一発'); $('result').hidden = true; play(sky, q.value.shots, 0);
-  };
-  const play = (from, shots, i) => {
-    const { sh, aim } = shots[i], r = fire(from, sh, aim, { log: true }), vals = i ? ui.live.lanterns.map((l) => l.val) : [];
-    ui.live = liveOf(from); ui.live.lanterns.forEach((l, k) => { l.val = l.st === 2 ? vals[k] ?? null : null; }); if (!i) clearFx();
-    document.body.classList.add('showing');
-    ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: sh, aim, from: { x: PLACE_W / 2, y: 545 }, onDone: () => {
-      if (shots[i + 1]) { play(r.sky, shots, i + 1); return; }
-      document.body.classList.remove('showing'); ui.show = null; ui.fast = false; label(W / 2, 250, `最大 ${big(r.best)}`, digitColor(r.best), 30, 2.6);
-      $('result').hidden = false; const q = $('result').querySelector('[data-act=master]'); if (q) { q.disabled = false; q.textContent = 'もう一度見る'; }
-    } });
+    note('盤', '師匠の一発'); $('result').hidden = true; document.body.classList.add('showing');
+    playShots(sky, q.value.shots, { x: PLACE_W / 2, y: 545 }, (best) => { document.body.classList.remove('showing'); label(W / 2, 250, `最大 ${big(best)}`, digitColor(best), 30, 2.6); $('result').hidden = false; const m = $('result').querySelector('[data-act=master]'); if (m) { m.disabled = false; m.textContent = 'もう一度見る'; } });
   };
   setTimeout(work, 30);
 }
-// 試し打ち（玉づくりから呼ぶ）
-export function practice(shell) {
-  if (ui.show) return;
-  const sky = PRACTICE(); ui.live = liveOf(sky); clearFx();
-  const aim = { x: 550, y: benchY(), rot: 0 };
-  const r = fire(sky, shell, aim, { log: true }); if (!shell.slots.some(Boolean)) { snd.no(); return; }
-  ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell, aim, from: { x: 550, y: 330 }, onDone: () => { ui.show = null; setTimeout(() => { if (app.screen === 'bench' && !ui.show) { ui.live = liveOf(PRACTICE()); ui.trail = null; } }, 900); } });
+// 決まった打ち方を続けて見せる（師匠の一発・試し打ち）。空は前の1発の後から続く。終わったら一番大きい数字を渡す
+function playShots(from, shots, origin, done, i = 0, best = 0) {
+  const { sh, aim } = shots[i], r = fire(from, sh, aim, { log: true }), vals = i ? ui.live.lanterns.map((l) => l.val) : [], top = Math.max(best, r.best);
+  ui.live = liveOf(from); ui.live.lanterns.forEach((l, k) => { l.val = l.st === 2 ? vals[k] ?? null : null; }); if (!i) clearFx();
+  ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: sh, aim, from: origin, onDone: () => { if (shots[i + 1]) { playShots(r.sky, shots, origin, done, i + 1, top); return; } ui.show = null; ui.fast = false; done(top); } });
+}
+// 試し打ち（玉づくりから呼ぶ）。shells を順に、同じ空の真ん中へ打つ
+export function practice(shells, done) {
+  const list = shells.filter((sh) => sh.slots.some(Boolean)); if (ui.show) return; if (!list.length) { snd.no(); return; }
+  const tok = ++ui.token; playShots(PRACTICE(), list.map((sh) => ({ sh, aim: { x: 550, y: benchY(), rot: 0 } })), { x: 550, y: 330 }, (best) => { done(best); setTimeout(() => { if (tok === ui.token && app.screen === 'bench' && !ui.show) { ui.live = liveOf(PRACTICE()); ui.trail = null; } }, 1100); });
 }
 export const benchY = () => wy(V.h * (V.w < 700 ? 0.13 : 0.172)); // 台の上に残った空の真ん中
 
@@ -409,6 +404,7 @@ scene('map2', '絵巻（中ほど・山の沢）', () => { app.s = mid(); app.pl
 scene('map3', '絵巻（沖・龍を選ぶ）', () => { app.s = late(); app.place = 4; return () => go('map', { now: true, pick: 'ryu' }); });
 scene('play', '晩（はじめの猫）', () => atNight(G.newGame(), 'neko', { x: 330, y: 250 }));
 scene('bench', '玉づくり', () => { app.s = mid(); return () => go('bench', { now: true }); });
+scene('bench3', '玉づくり（3つ続けて試した後）', () => { app.s = mid(); return () => { go('bench', { now: true }); document.querySelector('[data-b=test]').click(); ui.show.skip(); document.querySelector('[data-b=test3]').click(); while (ui.show) ui.show.skip(); }; });
 scene('bench2', '玉づくり（全部ある）', () => { app.s = late(); return () => go('bench', { now: true }); });
 for (const id of IDS) scene(`n-${id}`, `晩：${CREATURES[id].name}`, () => atNight(id === 'ryu' || id === 'kuma' ? late() : { ...late(), sight: 0, shells: mid().shells }, id, { x: 420, y: 230 }));
 const atResult = (id, won) => { app.s = G.startNight(won ? mid() : G.newGame(), id); return () => { go('night', { now: true }); app.s = { ...app.s, night: { ...app.s.night, used: [true, true, !won], lit: 84, best: 1864, coins: 8, shots: [1, 2], sky: { ...app.s.night.sky, goals: app.s.night.sky.goals.map((g) => ({ ...g, awake: won, got: won ? g.need : g.need / 2 })) } } }; ui.live = liveOf(app.s.night.sky); finishNight(); }; };

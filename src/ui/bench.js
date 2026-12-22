@@ -12,6 +12,7 @@ import { note } from './playlog.js';
 const $ = (id) => document.getElementById(id);
 const SHR = 0.425, SHY = 0.03; // 切り口の絵の大きさと、紐の分の下げ
 let sel = 0, hand = null, hover = [-1, -1], painting = null, msg = '';
+const last = {}; // 前の試し打ちの数字（組み方を変えて、数字が上がるのを見る）
 export const benchShell = () => app.s.shells[sel];
 // 試し打ちの空：赤・金・長提灯と、少し離れた島を1つ
 export const PRACTICE = () => { const L = []; for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) L.push(mk(300 + i * 62 + (r % 2) * 30, 52 + r * 66)); L.splice(13, 1); L[4] = mk(L[4].x, L[4].y, 'plus', { add: 3 }); L[10] = mk(L[10].x, L[10].y, 'bai', { mul: 2 }); L[20] = mk(L[20].x, L[20].y, 'plus', { add: 5 }); L[15] = mk(L[15].x, L[15].y, 'bai', { mul: 2 }); for (const [x, y] of [[985, 70], [1010, 140], [955, 185]]) L.push(mk(x, y)); const dy = benchY() - 118; for (const l of L) l.y += dy; return { id: 'practice', lanterns: L, goals: [], clouds: [], wind: null, ropes: [], rain: 0, drift: 0 }; };
@@ -33,7 +34,7 @@ function render() {
     return `<div class="tamaBox ${i === sel ? 'on' : ''}" data-tama="${i}"><canvas data-shell="${i}"></canvas><div class="side"><h3>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:-1" ${sh.size ? '' : 'disabled'} aria-label="小さい玉に替える">◀</button>` : ''}<span>${z.name}</span>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:1" ${sh.size < G.ownSize(sh) ? '' : 'disabled'} aria-label="大きい玉に替える">▶</button>` : ''}</h3><p>星の数字 <b>×${z.power}</b><br>芯 <b>${CORES[sh.core].name}</b></p>
       ${nx ? `<button class="kifuda up" data-b="size:${i}" ${s.coins >= nx.price ? '' : 'disabled'}><b>${nx.name}へ</b><small>区画${nx.slots} 数字×${nx.power}</small><em>−${big(nx.price)}</em></button>` : '<p class="max">一番大きい玉</p>'}
       <div class="row"><button class="kifuda" data-b="fill:${i}" ${hand && STARS[hand] ? '' : 'disabled'}>埋める</button><button class="kifuda" data-b="clear:${i}" ${sh.slots.some(Boolean) ? '' : 'disabled'}>空にする</button></div></div></div>`;
-  }).join('') + `<button class="han big" data-b="test">試し打ち</button><button class="kifuda back" data-act="back">絵巻へ戻る</button>`;
+  }).join('') + `<button class="han big" data-b="test">試し打ち</button><button class="kifuda three" data-b="test3">3つ続けて</button><button class="kifuda back" data-act="back">絵巻へ戻る</button>`;
   el.querySelector('.drawer').innerHTML = STAR_IDS.map((id) => {
     const own = s.stars[id] ?? 0, st = STARS[id], who = from('star', id);
     return `<div class="hako ${own ? '' : 'none'} ${hand === id ? 'on' : ''}"><button class="take" data-b="take:${id}" data-info="${id}" ${own ? '' : 'disabled'}><canvas data-star="${id}"></canvas><b>${st.name}</b><span>${own ? `残り <i>${G.freeStars(s, id)}</i>` : `${CREATURES[who]?.name ?? ''}`}</span></button>${own ? `<button class="buy" data-b="buy:${id}" ${G.canBuyStar(s, id) ? '' : 'disabled'}>＋1 <em>−${G.starPrice(s, id)}</em></button>` : '<span class="buy">に教わる</span>'}</div>`;
@@ -86,6 +87,6 @@ window.addEventListener('pointerup', () => { painting = null; }); window.addEven
 root.addEventListener('click', (e) => {
   const b = e.target.closest('[data-b]'); if (!b || b.disabled) { const box = e.target.closest('[data-tama]'); if (box && +box.dataset.tama !== sel) { sel = +box.dataset.tama; snd.tap(); render(); } return; }
   const [a, v, d] = b.dataset.b.split(':');
-  if (a === 'take') { hand = hand === v ? null : v; msg = ''; snd.tap(); } else if (a === 'buy') apply(G.buyStar(app.s, v), 'buy'); else if (a === 'size') { sel = +v; apply(G.buySize(app.s, +v), 'buy'); } else if (a === 'sz') { sel = +v; apply(G.setSize(app.s, +v, app.s.shells[+v].size + +d), 'put'); } else if (a === 'fill') { sel = +v; if (hand) apply(G.fillShell(app.s, +v, hand), 'put'); } else if (a === 'clear') { sel = +v; apply(G.clearShell(app.s, +v), 'put'); } else if (a === 'test') { practice(app.s.shells[sel]); return; }
+  if (a === 'take') { hand = hand === v ? null : v; msg = ''; snd.tap(); } else if (a === 'buy') apply(G.buyStar(app.s, v), 'buy'); else if (a === 'size') { sel = +v; apply(G.buySize(app.s, +v), 'buy'); } else if (a === 'sz') { sel = +v; apply(G.setSize(app.s, +v, app.s.shells[+v].size + +d), 'put'); } else if (a === 'fill') { sel = +v; if (hand) apply(G.fillShell(app.s, +v, hand), 'put'); } else if (a === 'clear') { sel = +v; apply(G.clearShell(app.s, +v), 'put'); } else if (a === 'test' || a === 'test3') { const three = a === 'test3'; note('盤', `試す:${three ? '3つ' : sel + 1}`); practice(three ? app.s.shells : [app.s.shells[sel]], (best) => { const was = last[a]; last[a] = best; msg = best ? `${three ? '3つ続けて' : '試し打ち'}：一番の数字 <b class="num">${big(best)}</b>${was != null ? `前は ${big(was)}` : ''}` : '火をつける星がない。「3つ続けて」なら、次の玉と合わせて試せる'; say(); }); return; }
   note('盤', `台:${b.dataset.b}`); render();
 });

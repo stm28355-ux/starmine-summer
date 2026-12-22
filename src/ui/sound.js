@@ -37,6 +37,7 @@ export const snd = {
   dawn() { if (!ok('dawn', 200)) return; [7, 5, 2, 0].forEach((n, i) => pluck(n, 0.28, i * 0.2)); },
   tap() { if (!ok('tap', 40)) return; hit(420, 0.12, 0.05); puff(3000, 0.05, 0.03); },
   put() { if (!ok('put', 40)) return; hit(300, 0.16, 0.06); pluck(10, 0.12); },
+  stamp(k = 1) { if (!ok('stamp', 200)) return; hit(70, 0.8, 0.16); puff(900, 0.3, 0.08); if (k > 1) [12, 16, 19].forEach((n, i) => pluck(n, 0.24, 0.1 + i * 0.07)); if (k > 2) [19, 21, 24].forEach((n, i) => pluck(n, 0.26, 0.34 + i * 0.08)); },
   buy() { if (!ok('buy', 40)) return; pluck(15, 0.2); pluck(17, 0.2, 0.06); },
   no() { if (!ok('no', 80)) return; hit(130, 0.2, 0.1); hit(110, 0.2, 0.1, 0.09); },
   paper() { if (!ok('paper', 60)) return; puff(3800, 0.09, 0.16, 0, 'bandpass'); },
