@@ -1,6 +1,6 @@
 {
   "name": "starmine-summer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "夜空の提灯に火を移して、眠っている生き物を起こす花火のゲーム",

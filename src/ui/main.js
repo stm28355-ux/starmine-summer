@@ -2,9 +2,9 @@
 import * as G from '../core/game.js';
 import { CREATURES, IDS, PLACES } from '../core/creatures.js';
 import { STARS, CORES, SIZES } from '../core/stars.js';
-import { starPaths, strings, feeders, goalAt, fire, LANTERNS, H, W } from '../core/sky.js';
-import { makeSky, genSky } from '../core/gen.js';
-import { bestAim } from '../core/bot.js';
+import { starPaths, litBy, routes, strings, feeders, goalAt, fire, LANTERNS, H, W } from '../core/sky.js';
+import { makeSky, genSky, rng } from '../core/gen.js';
+import { masterPlan, routeAim } from '../core/bot.js';
 import { TEST, SCENE, SCENES, scene, now, loop } from './test.js';
 import { load, save, loadSettings, loadRecords, saveRecords, addCount, setMax } from './store.js';
 import { V, PLACE_W, resize, sx, sy, wx, wy, camOf, camClamp, useWorld, useScreen } from './view.js';
@@ -23,7 +23,7 @@ const cW = $('world'), cF = $('fx'), cO = $('over');
 const w = cW.getContext('2d'), f = cF.getContext('2d'), o = cO.getContext('2d');
 
 export const app = { s: load() ?? G.newGame(), rec: loadRecords(), settings: loadSettings(), screen: 'title', place: 2 };
-const ui = { pick: null, tube: 0, aim: null, pinned: false, rot: 0, show: null, live: null, enter: 0, t: 0, cam: 0, camTo: 0, hover: null, master: null, over: false, drag: null, amb: 1, fast: false, res: null, back: null };
+const ui = { pick: null, tube: 0, aim: null, pinned: false, rot: 0, show: null, live: null, enter: 0, t: 0, cam: 0, camTo: 0, hover: null, master: null, over: false, drag: null, amb: 1, fast: false, res: null, back: null, token: 0, hint: null };
 setAudio(app.settings);
 
 export function persist() { save(app.s); saveRecords(app.rec); }
@@ -38,7 +38,7 @@ export function go(screen, opt = {}) {
   app.screen = screen;
   document.body.dataset.screen = { title: '題名', map: '絵巻', night: '晩', bench: '玉づくり' }[screen];
   document.body.dataset.at = screen;
-  clearFx();
+  clearFx(); document.body.classList.remove('showing'); ui.token++; ui.hint = null;
   ui.show = null; ui.trail = null; ui.hover = null; ui.over = false; ui.master = null; ui.res = null;
   $('title').hidden = screen !== 'title'; $('river').hidden = screen !== 'map'; $('barge').hidden = screen !== 'night'; $('result').hidden = true; $('note').hidden = true;
   if (screen !== 'bench') closeBench();
@@ -46,7 +46,7 @@ export function go(screen, opt = {}) {
   $('invite').hidden = true;
   if (screen === 'title') { app.place = 2; ui.camTo = camOf(2); ui.live = null; ui.demo = 0.4; renderTitle(); } else ui.demo = null;
   if (screen === 'map') { ui.camTo = opt.cam ?? camClamp(camOf(app.place)); if (opt.pick) pick(opt.pick); renderRiver(); }
-  if (screen === 'night') { const n = app.s.night; app.place = CREATURES[n.id].place; ui.camTo = camOf(app.place); ui.live = liveOf(n.sky); ui.enter = opt.now ? 9 : 0; ui.aim = null; ui.pinned = false; ui.rot = 0; ui.tube = [0, 1, 2].find((t) => G.canFire(app.s, t)) ?? 0; renderBarge(); if (G.nightOver(app.s)) finishNight(); }
+  if (screen === 'night') { const n = app.s.night; app.place = CREATURES[n.id].place; ui.camTo = camOf(app.place); ui.live = liveOf(n.sky); ui.enter = opt.now ? 9 : 0; ui.aim = null; ui.pinned = false; ui.rot = 0; ui.tube = [0, 1, 2].find((t) => G.canFire(app.s, t)) ?? 0; if (app.s.nights === 1 && !n.shots.length) ui.hint = routeAim(n.sky, app.s.shells[0], rng(4), 60, 0).aim; renderBarge(); if (G.nightOver(app.s)) finishNight(); }
   if (screen === 'bench') { ui.camTo = camOf(app.place); ui.live = liveOf(PRACTICE()); ui.enter = 9; openBench(); }
   if (opt.now) ui.cam = ui.camTo;
   setOrigin(screen === 'map' ? 0 : app.place * PLACE_W);
@@ -55,8 +55,9 @@ export function go(screen, opt = {}) {
 const liveOf = (sky) => ({ lanterns: sky.lanterns.map((l) => ({ ...l })), goals: sky.goals.map((g) => ({ ...g })), clouds: sky.clouds, wind: sky.wind, ropes: (sky.ropes ?? []).slice(), dirty: true, links: [], feed: [], at: goalAt });
 
 // ---- 文字と札（DOM） ----
-const stamp = (id) => { const a = app.s.awake[id]; return a ? ['', '金', '銀', '銅'][Math.min(3, a.shots)] : ''; };
-export function renderTask() { const t = app.screen === 'title' ? '' : app.screen === 'bench' ? '星を区画に詰めて、試し打ち' : app.screen === 'night' && !ui.over ? (ui.show ? '火が走っている' : ui.pinned ? '点火を押そう' : '空を押して、咲かせる所を決めよう') : G.nextTask(app.s); if ($('task').textContent !== t) $('task').textContent = t; $('task').hidden = !t || (app.screen === 'night' && ui.over); }
+const STAMP = ['', '銅', '銀', '金'];
+const stamp = (rank) => `<i class="stamp s${4 - rank}">${STAMP[rank]}</i>`;
+export function renderTask() { const t = app.screen === 'title' ? '' : app.screen === 'bench' ? '星を区画に詰めて、試し打ち' : app.screen === 'night' && !ui.over ? (ui.show ? '火が走っている' : ui.pinned ? '点火を押そう' : G.aimTask(app.s.night.id)) : G.nextTask(app.s); if ($('task').textContent !== t) $('task').textContent = t; $('task').hidden = !t || (app.screen === 'night' && ui.over); }
 export function renderHang() {
   $('hang').innerHTML = `${app.screen === 'title' ? '' : `<div class="fuda coin" title="祝儀"><i></i><b>${big(app.s.coins)}</b></div>`}
     <button class="fuda" data-act="help">花火帳</button><button class="fuda" data-act="settings">設定</button>${app.screen === 'night' ? '<button class="fuda" data-act="leave">帰る</button>' : ''}`;
@@ -71,7 +72,7 @@ function renderTags() {
   if (app.screen !== 'map') { $('tags').innerHTML = ''; return; }
   $('tags').innerHTML = IDS.map((id) => {
     const open = G.opened(app.s, id), a = app.s.awake[id];
-    return `<button class="kifuda ${open ? '' : 'closed'} ${a ? 'done' : ''}" data-act="pick:${id}" data-id="${id}"><b>${CREATURES[id].name}</b>${a ? `<i class="stamp s${Math.min(3, a.shots)}">${stamp(id)}</i>` : open ? '' : `<small>あと${G.remaining(app.s, id)}匹で会える</small>`}</button>`;
+    return `<button class="kifuda ${open ? '' : 'closed'} ${a ? 'done' : ''}" data-act="pick:${id}" data-id="${id}"><b>${CREATURES[id].name}</b>${a ? stamp(a.rank ?? 1) : open ? '' : `<small>あと${G.remaining(app.s, id)}匹で会える</small>`}</button>`;
   }).join('');
   placeTags();
 }
@@ -80,18 +81,18 @@ function renderRiver() {
   $('river').innerHTML = `<button class="kaji" data-act="pan:-1" aria-label="上流へ">◀</button>${PLACES.map((n, i) => { const ids = IDS.filter((id) => CREATURES[id].place === i); return `<button data-act="place:${i}" data-p="${i}"><b>${n}</b><span>${ids.map((id) => `<i class="${app.s.awake[id] ? 'on' : G.opened(app.s, id) ? 'open' : ''}"></i>`).join('')}</span></button>`; }).join('')}<button class="kaji" data-act="pan:1" aria-label="沖へ">▶</button><button class="han" data-act="bench">玉づくり</button>`;
 }
 const giftText = (g) => (g.star ? `${STARS[g.star].name} ＋${g.n}` : g.core ? CORES[g.core].name : g.sight ? (CREATURES.kuma.gift === g ? '遠見の筒' : '千里眼') : '');
-export const giftDesc = (g) => (g.star ? STARS[g.star].desc : g.core ? CORES[g.core].desc : CREATURES.kuma.gift === g ? '狙うとき、火が3つ先まで走る道が光る' : '狙うとき、生き物に届く数が分かる');
+export const giftDesc = (g) => (g.star ? STARS[g.star].desc : g.core ? CORES[g.core].desc : CREATURES.kuma.gift === g ? '狙うとき、生き物に何けたの数が届くか分かる' : '狙うとき、生き物に届く数が分かる');
 function giftIcon(cv, g) { const c = cv.getContext('2d'); cv.width = cv.height = 72; c.translate(36, 36); if (g.star) drawStar(c, g.star, 0, 0, 27); else if (g.core) drawCore(c, g.core, 0, 0, 28); else { c.strokeStyle = LINE; c.lineWidth = 4; c.fillStyle = '#ffd24a'; c.beginPath(); c.ellipse(0, 0, 30, 18, 0, 0, 7); c.fill(); c.stroke(); c.fillStyle = LINE; c.beginPath(); c.arc(0, 0, 10, 0, 7); c.fill(); } }
 export function pick(id) {
   ui.pick = id;
   const c = CREATURES[id], s = app.s, open = G.opened(s, id), a = s.awake[id];
-  const need = open ? makeSky(id, s.tried[id] ?? 0) : null;
+  const need = open ? makeSky(id, s.tried[id] ?? 0) : null, rank = a?.rank ?? 0;
   const nt = need ? (c.fixed ? '3本の尾に、それぞれのけた' : `${big(need.need)}${c.body.length > 1 ? ' ずつ' : ''}`) : '？';
   $('invite').innerHTML = `<button class="x" data-act="unpick" aria-label="閉じる">×</button><h2>${c.name}</h2>
     <div class="inv"><p class="quirk">${c.quirk}</p>
     <dl><dt>今夜の眠り</dt><dd class="need">${nt}</dd><dt>${a ? '教わった物' : '起こすと'}</dt><dd class="gift"><canvas></canvas><span><b>${giftText(c.gift)}</b><small>${giftDesc(c.gift)}</small></span></dd>
-    ${a ? `<dt>一番の晩</dt><dd>${a.shots}発で起こした<br>最大 ${big(a.big)}</dd>` : ''}</dl></div>
-    ${open ? `<button class="han big" data-act="night:${id}">この空へ</button>` : `<p class="wait">あと${G.remaining(s, id)}匹起こすと会える</p>`}`;
+    ${a ? `<dt>一番の晩</dt><dd>最大 ${big(a.big)}<br>${a.shots}発で起こした</dd><dt>判</dt><dd class="han3">${stamp(rank)}<span>${rank < 3 && need ? `一番の数字を ${big(G.nightNeed({ sky: need }) * 10 ** rank)} にすると、${STAMP[rank + 1]}` : '金の判をもらった'}</span></dd>` : ''}</dl></div>
+    ${open ? (G.hasShell(s) ? `<button class="han big" data-act="night:${id}">この空へ</button>` : '<button class="han big" data-act="bench">玉に星を詰める</button>') : `<p class="wait">あと${G.remaining(s, id)}匹起こすと会える</p>`}`;
   giftIcon($('invite').querySelector('canvas'), c.gift);
   $('invite').hidden = false; $('invite').classList.remove('in'); void $('invite').offsetWidth; $('invite').classList.add('in');
   const x = SPOTS[id].x; if (sx(x) < 120 || sx(x) > V.w - 420) ui.camTo = camClamp(x - (V.vw - 340 / V.s) / 2);
@@ -122,7 +123,7 @@ function launch() {
   const { s, r } = G.shoot(app.s, tube, aim, { log: true });
   note('盤', `打つ:${tube + 1}:${Math.round(aim.x)},${Math.round(aim.y)}:ともした${r.lit}:最大${Math.round(r.best)}`);
   app.s = s; addCount(app.rec, 'shots'); addCount(app.rec, 'lit', r.lit); setMax(app.rec, 'big', r.best); setMax(app.rec, 'lit', r.lit); persist();
-  ui.res = r; ui.pinned = false; $('note').hidden = true;
+  ui.res = r; ui.pinned = false; ui.hint = null; $('note').hidden = true;
   for (const l of ui.live.lanterns) l.val = null;
   ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: sh, aim, from: { x: PLACE_W / 2, y: 545 }, onDone: afterShot });
   document.body.classList.add('showing'); paintBarge(); renderTask(); $('barge').querySelectorAll('.tama').forEach((b, i) => { b.disabled = true; b.classList.toggle('on', i === tube); });
@@ -141,10 +142,11 @@ function finishNight() {
   const t = G.tally(app.s), n = app.s.night, c = CREATURES[n.id];
   if (!t.won) snd.dawn();
   if (t.first) { app.rec.laps.push(Math.round(app.rec.playSec)); addCount(app.rec, 'awake'); }
-  const rows = [['ともした提灯', t.lit], ['鈴提灯', t.bell], ['起こしたお礼', t.wake], [`残した玉 ${t.leftN}つ`, t.left]].filter(([, v]) => v);
-  $('result').innerHTML = `<h2>${t.won ? `${c.name}が目をさました` : '夜が明けた'}</h2>
+  const rows = [['ともした提灯', t.lit], ['鈴提灯', t.bell], ['起こしたお礼', t.wake], ['見物のお礼', t.see], [`一番の数字 ${t.digits}けた`, t.big]].filter(([, v]) => v);
+  const ratio = n.best / G.nightNeed(n);
+  $('result').innerHTML = `<h2>${t.won ? `${c.name}が目をさました${stamp(t.rank)}` : '夜が明けた'}</h2>
     <div class="cols"><ul>${rows.map(([k, v]) => `<li><span>${k}</span><b>＋${v}</b></li>`).join('')}<li class="sum"><span>祝儀</span><b>＋${G.tallySum(t)}</b></li></ul>
-    ${t.first ? `<div class="gift got"><canvas></canvas><span><small>教えてもらった</small><b>${giftText(c.gift)}</b><small>${giftDesc(c.gift)}</small></span></div>` : `<div class="gift"><span><small>一番大きい数字</small><b class="huge" style="color:${digitColor(n.best)}">${big(n.best)}</b><small>${t.won ? `${n.shots.length}発で起こした` : '次の晩は、空の並びが変わる'}</small></span></div>`}</div>
+    ${t.first ? `<div class="gift got"><canvas></canvas><span><small>教えてもらった</small><b>${giftText(c.gift)}</b><small>${giftDesc(c.gift)}</small></span></div>` : `<div class="gift"><span><small>一番大きい数字</small><b class="huge" style="color:${digitColor(n.best)}">${big(n.best)}</b><small>${t.won ? (t.rank === 3 ? '眠りの100倍をこえた。金の判' : `眠りの${ratio < 10 ? Math.max(0.1, ratio).toFixed(1) : Math.floor(ratio)}倍。${t.rank === 1 ? '10倍で銀' : '100倍で金'}の判`) : '次の晩は、空の並びが変わる'}</small></span></div>`}</div>
     <div class="btns"><button class="kifuda" data-act="master">師匠の一発を見る</button><button class="kifuda" data-act="again">もう一晩</button><button class="han" data-act="home">絵巻へ</button></div>`;
   if (t.first) giftIcon($('result').querySelector('canvas'), c.gift);
   $('result').hidden = false; $('barge').hidden = true; $('task').hidden = true;
@@ -156,20 +158,28 @@ function closeNight(next) {
   go('map', first && id === 'ryu' ? {} : {});
   if (first && id === 'ryu') openHelp('end');
 }
-// 師匠の一発：この空に、今の玉のどれか1つで一番届く打ち方を、その場で探して見せる
+// 師匠の一発：この空に、今の玉で一番届く打ち方を、その場で探して見せる。仕込みの玉があれば、仕込み → 本番の2発
 function master() {
   if (ui.show) return;
-  const n = app.s.night, sky = makeSky(n.id, n.n), b = $('result').querySelector('[data-act=master]');
+  const n = app.s.night, sky = makeSky(n.id, n.n), tok = ++ui.token, it = masterPlan(sky, app.s.shells, rng(n.n + 3)), b = $('result').querySelector('[data-act=master]');
   if (b) { b.disabled = true; b.textContent = '空を読んでいる…'; }
-  setTimeout(() => {
-    const seen = new Set(); let best = null;
-    const open = { ...sky, goals: sky.goals.map((g) => ({ ...g })) };
-    app.s.shells.forEach((sh) => { const key = JSON.stringify(sh); if (seen.has(key) || !sh.slots.some(Boolean)) return; seen.add(key); const m = bestAim(open, sh, { step: 62, turns: 2 }); if (!best || m.v > best.v) best = { ...m, sh }; });
-    const r = fire(sky, best.sh, best.aim, { log: true });
-    ui.live = liveOf(sky); $('result').hidden = true; clearFx(); note('盤', '師匠の一発');
+  const work = () => { // 小分けに探す（探している間も画面は動く。ほかの画面へ行ったらやめる）
+    if (tok !== ui.token) return;
+    const t0 = performance.now(); let q; do q = it.next(); while (!q.done && performance.now() - t0 < 12);
+    if (!q.done) { setTimeout(work, 0); return; }
+    note('盤', '師匠の一発'); $('result').hidden = true; play(sky, q.value.shots, 0);
+  };
+  const play = (from, shots, i) => {
+    const { sh, aim } = shots[i], r = fire(from, sh, aim, { log: true }), vals = i ? ui.live.lanterns.map((l) => l.val) : [];
+    ui.live = liveOf(from); ui.live.lanterns.forEach((l, k) => { l.val = l.st === 2 ? vals[k] ?? null : null; }); if (!i) clearFx();
     document.body.classList.add('showing');
-    ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: best.sh, aim: best.aim, from: { x: PLACE_W / 2, y: 545 }, onDone: () => { document.body.classList.remove('showing'); ui.show = null; ui.fast = false; $('result').hidden = false; const q = $('result').querySelector('[data-act=master]'); if (q) { q.disabled = false; q.textContent = 'もう一度見る'; } } });
-  }, 30);
+    ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: sh, aim, from: { x: PLACE_W / 2, y: 545 }, onDone: () => {
+      if (shots[i + 1]) { play(r.sky, shots, i + 1); return; }
+      document.body.classList.remove('showing'); ui.show = null; ui.fast = false; label(W / 2, 250, `最大 ${big(r.best)}`, digitColor(r.best), 30, 2.6);
+      $('result').hidden = false; const q = $('result').querySelector('[data-act=master]'); if (q) { q.disabled = false; q.textContent = 'もう一度見る'; }
+    } });
+  };
+  setTimeout(work, 30);
 }
 // 試し打ち（玉づくりから呼ぶ）
 export function practice(shell) {
@@ -179,7 +189,7 @@ export function practice(shell) {
   const r = fire(sky, shell, aim, { log: true }); if (!shell.slots.some(Boolean)) { snd.no(); return; }
   ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell, aim, from: { x: 550, y: 330 }, onDone: () => { ui.show = null; setTimeout(() => { if (app.screen === 'bench' && !ui.show) { ui.live = liveOf(PRACTICE()); ui.trail = null; } }, 900); } });
 }
-export const benchY = () => wy(V.h * (V.w < 700 ? 0.13 : 0.19)); // 台の上に残った空の真ん中
+export const benchY = () => wy(V.h * (V.w < 700 ? 0.13 : 0.172)); // 台の上に残った空の真ん中
 
 // 題名の空：左の空に提灯をともし、ひとりでに花火を上げ続ける
 let demoN = 0;
@@ -198,15 +208,26 @@ function setAim(px, py, pin) {
   ui.aim = { x, y, rot: ui.rot }; ui.pre = null;
   if (pin) { ui.trail = null; if (!ui.pinned) snd.tap(); ui.pinned = true; paintBarge(); renderTask(); }
 }
-const canAim = () => app.screen === 'night' && !ui.show && !ui.over && ui.enter > 1.2;
+const canAim = () => app.screen === 'night' && !ui.show && !ui.over && ui.enter > 1;
 function preview() {
   if (ui.pre) return ui.pre;
   const sky = app.s.night.sky, sh = app.s.shells[ui.tube], aim = { ...ui.aim, rot: ui.rot };
   const paths = starPaths(sky, sh, aim), special = sh.core === 'kaze' || sh.core === 'nobi';
-  const pre = { paths, hits: new Map(), links: special ? strings(sky, sh, aim) : null, reach: null, total: null };
-  for (const p of paths) for (const h of p.hits) pre.hits.set(h.j, (pre.hits.get(h.j) ?? 0) + 1);
-  if (app.s.sight >= 1) { const li = pre.links ?? ui.live.links; let cur = new Set([...pre.hits.keys()].filter(() => true)); const seen = new Set(cur); pre.reach = new Set(); for (let k = 0; k < 3; k++) { const nx = new Set(); li.forEach((q, i) => { for (const [a, b] of q.both ? [[q.a, q.b], [q.b, q.a]] : [[q.a, q.b]]) if (cur.has(a)) { pre.reach.add(i); if (!seen.has(b)) { seen.add(b); nx.add(b); } } }); cur = nx; } }
-  if (app.s.sight >= 2) { const r = fire(sky, sh, aim); pre.total = sky.goals.map((g, i) => (r.sky.goals[i].awake && !g.awake ? Infinity : r.sky.goals[i].got - g.got)); }
+  const links = special ? strings(sky, sh, aim) : ui.live.links, feed = special ? feeders(sky, sh, aim) : ui.live.feed;
+  const hits = litBy(sky, paths), marks = new Map(), light = sh.slots.some((x) => x && STARS[x].kind === 'light');
+  for (const p of paths) if (STARS[p.id].kind === 'prep') for (const h of p.hits) marks.set(h.j, STARS[p.id].color);
+  const pre = { paths, hits, marks, links: special ? links : null, routes: light ? routes(sky, hits.keys(), links, feed) : null, says: null };
+  if (light) {
+    const r = app.s.sight ? fire(sky, sh, aim) : null, direct = new Set(paths.filter((p) => p.goal).map((p) => p.goal.g));
+    // 木札の下に出す言葉：[文, 強さ]。くまの贈り物でけた数、龍の贈り物で数そのもの
+    pre.says = sky.goals.map((g, i) => {
+      if (g.awake) return null;
+      if ((g.after != null && !sky.goals[g.after].awake) || (g.afterAll && sky.goals.some((q) => q !== g && !q.awake))) { pre.routes[i] = null; if (!r?.given[i]) return ['順番はまだ', 0]; }
+      if (app.s.sight >= 2) return r.sky.goals[i].awake ? ['起きる！', 2] : r.given[i] > 0 ? [`→ ＋${big(r.given[i])}`, 1] : ['→ 届かない', 0];
+      const q = pre.routes[i], d = r?.given[i] ? `・${G.digits(r.given[i])}けた` : '';
+      return q ? [`火の道 ${q.n}${d}`, 1] : direct.has(i) ? [`じかに届く${d}`, 1] : [r?.given[i] ? `火が届く${d}` : '火の道がない', r?.given[i] ? 1 : 0];
+    });
+  }
   return (ui.pre = pre);
 }
 
@@ -260,28 +281,30 @@ function drawNight(t) {
   w.save(); w.translate(ox, 0); o.save(); o.translate(ox, 0);
   const st = ui.show ? Math.max(0, ui.show.t) : 0, bench = app.screen !== 'night';
   const goals = L.goals.map((g) => ({ ...goalAt(g, ui.show ? st : g.swim ? 0 : 0), awake: g.awake }));
-  const drop = (i) => { const q = Math.min(1, Math.max(0, ui.enter - (i % 17) * 0.045)); return (1 - q) ** 3 * 560; };
+  const drop = (i) => { const q = Math.min(1, Math.max(0, (ui.enter - (i % 17) * 0.022) * 1.6)); return (1 - q) ** 3 * 560; };
   // 雲
   for (const c of L.clouds ?? []) cloud(w, c, t);
   // 泳ぐ道
   for (const g of L.goals) if (g.swim) { w.strokeStyle = 'rgba(255,200,180,.62)'; w.setLineDash([5, 8]); w.lineWidth = 2; w.beginPath(); w.ellipse(g.x, g.y, g.swim.ax, g.swim.ay, 0, 0, 7); w.stroke(); w.setLineDash([]); if (!ui.show) { const d = Math.sign(g.swim.w), q = goalAt(g, 0.5 * 1); w.fillStyle = 'rgba(255,200,180,.7)'; const p0 = goalAt(g, 0.9); arrow(w, q.x, q.y, Math.atan2(p0.y - q.y, p0.x - q.x), 9); void d; } }
   for (const g of L.goals) if (g.hops && !g.awake) g.hops.forEach(([x, y], i) => { const k = (i - (g.hop ?? 0) + g.hops.length) % g.hops.length; if (!k) return; w.save(); w.globalAlpha = 0.55; w.strokeStyle = '#ffd0dc'; w.setLineDash([5, 6]); w.lineWidth = 1.8; w.beginPath(); w.ellipse(x, y, g.rx, g.ry, 0, 0, 7); w.stroke(); w.setLineDash([]); w.fillStyle = '#ffd0dc'; w.font = `800 20px ${SERIF}`; w.textAlign = 'center'; w.textBaseline = 'middle'; w.fillText(k === 1 ? '次' : 'その次', x, y); w.restore(); });
-  const fade = Math.min(1, Math.max(0, ui.enter - 1.1) * 1.6);
+  const fade = Math.min(1, Math.max(0, ui.enter - 0.8) * 2.2);
   // 糸（火が走る道）
   if (fade > 0) {
     const li = pre?.links ?? L.links;
-    li.forEach((q, i) => { const a = L.lanterns[q.a], b = L.lanterns[q.b]; if (!a || !b || a.st === 2 || b.st === 2) return; const hot = pre?.reach?.has(i); string(a, b, q.both, hot, fade * (hot ? 1 : ui.show ? 0.45 : 0.8)); });
+    li.forEach((q, i) => { const a = L.lanterns[q.a], b = L.lanterns[q.b]; if (!a || !b || a.st === 2 || b.st === 2) return; string(a, b, q.both, false, fade * (ui.show ? 0.45 : 0.8)); void i; });
     for (const q of L.feed) { const a = L.lanterns[q.j], g = goals[q.g]; if (!a || a.st === 2 || g.awake) continue; w.strokeStyle = `rgba(255,150,190,${0.55 * fade})`; w.lineWidth = 1.5; w.setLineDash([2, 5]); w.beginPath(); w.moveTo(a.x, a.y); w.lineTo(a.x + (g.x - a.x) * 0.72, a.y + (g.y - a.y) * 0.72); w.stroke(); w.setLineDash([]); }
     w.strokeStyle = '#8fb7ff'; w.lineWidth = 2.6; for (const [a, b] of L.ropes) { const p = L.lanterns[a], q = L.lanterns[b]; if (!p || !q || p.st === 2 || q.st === 2) continue; w.beginPath(); w.moveTo(p.x, p.y); w.quadraticCurveTo((p.x + q.x) / 2, (p.y + q.y) / 2 + 12, q.x, q.y); w.stroke(); }
   }
+  if (pre?.routes) for (const [i, q] of pre.routes.entries()) if (q) drawRoute(q.path.map((j) => L.lanterns[j]), goals[i], t);
   drawTrail(L, goals);
   if (L.wind) drawWind(L.wind, t);
   // 生き物
-  if (!bench) { const id = app.s.night.id; w.save(); w.globalAlpha = Math.min(1, ui.enter * 1.2); L.goals.forEach((g, i) => { goals[i].face = 1; if (g.scare > 0) { goals[i].x += Math.sin(t * 60) * 5 * g.scare; g.scare -= 0.012; } }); drawCreature(w, id, goals, t); w.restore(); if (fade > 0) L.goals.forEach((g, i) => tag(o, g, goals[i], fade, pre?.total?.[i])); }
+  if (!bench) { const id = app.s.night.id; w.save(); w.globalAlpha = Math.min(1, ui.enter * 1.2); L.goals.forEach((g, i) => { goals[i].face = 1; if (g.scare > 0) { goals[i].x += Math.sin(t * 60) * 5 * g.scare; g.scare -= 0.012; } }); drawCreature(w, id, goals, t); w.restore(); if (fade > 0) L.goals.forEach((g, i) => tag(o, g, goals[i], fade, pre?.says?.[i])); }
   // 提灯
   L.lanterns.forEach((l, i) => { if (l.tx != null) { l.x += (l.tx - l.x) * 0.14; l.y += (l.ty - l.y) * 0.14; if (Math.abs(l.tx - l.x) + Math.abs(l.ty - l.y) < 0.5) l.tx = null; L.dirty = L.dirty || l.tx == null; } l.hot = Math.max(0, (l.hot ?? 0) - 0.03); const d = drop(i); if (d) { w.save(); w.translate(0, d); } drawLantern(w, l, t, l.st === 2 ? 2 : l.st === 1 ? 1 : 0, l.hot); if (d) w.restore(); if (l.st === 2 && l.val && !ui.show) { w.fillStyle = digitColor(l.val); w.globalAlpha = 0.8; w.font = `700 10.5px ${SERIF}`; w.textAlign = 'center'; w.textBaseline = 'middle'; w.fillText(big(l.val), l.x, l.y); w.globalAlpha = 1; } });
   if (pre) drawAim(pre);
-  if (app.screen === 'bench' && !ui.show) { const sh = benchShell(); if (sh) { const sky = { lanterns: L.lanterns, goals: [], clouds: [] }, aim = { x: 550, y: benchY(), rot: 0 }; drawAim({ paths: starPaths(sky, sh, aim), hits: new Map() }, aim); } }
+  if (ui.hint && !ui.pinned && !ui.show && canAim()) drawHint(ui.hint, t);
+  if (app.screen === 'bench' && !ui.show) { const sh = benchShell(); if (sh) { const sky = { lanterns: L.lanterns, goals: [], clouds: [] }, aim = { x: 550, y: benchY(), rot: 0 }; const ps = starPaths(sky, sh, aim); drawAim({ paths: ps, hits: litBy(sky, ps) }, aim); } }
   w.restore(); o.restore();
 }
 function string(a, b, both, hot, al) {
@@ -301,8 +324,23 @@ function tag(c, g, p, al, pre) {
   c.translate(p.x, y); const k = 1 + g.pop * 0.1; c.scale(k, k); c.fillStyle = '#e9c68e'; c.strokeStyle = LINE; c.lineWidth = 2; c.beginPath(); c.moveTo(-tw / 2 + 6, 0); c.lineTo(tw / 2 - 6, 0); c.lineTo(tw / 2, 6); c.lineTo(tw / 2, h); c.lineTo(-tw / 2, h); c.lineTo(-tw / 2, 6); c.closePath(); c.fill(); c.stroke();
   c.fillStyle = 'rgba(120,70,40,.25)'; c.fillRect(-tw / 2 + 7, h - 9, tw - 14, 5); c.fillStyle = '#e2513f'; c.fillRect(-tw / 2 + 7, h - 9, (tw - 14) * Math.min(1, g.got / g.need), 5);
   c.fillStyle = '#3a1f2c'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 0, 12.5); if (cond) { c.font = `800 12.5px ${SERIF}`; c.fillStyle = '#b3261e'; c.fillText(cond, 0, 29); }
-  if (pre != null) { const s = pre === Infinity ? '起きる！' : pre > 0 ? `→ ＋${big(pre)}` : '→ 届かない'; c.font = `800 17px ${SERIF}`; c.lineWidth = 4; c.strokeStyle = 'rgba(20,14,50,.9)'; c.strokeText(s, 0, h + 14); c.fillStyle = pre === Infinity ? '#ffe45e' : pre > 0 ? '#bff0ff' : '#aab4e0'; c.fillText(s, 0, h + 14); }
+  if (pre) { const [s, k] = pre; c.font = `800 17px ${SERIF}`; c.lineWidth = 4; c.strokeStyle = 'rgba(20,14,50,.9)'; c.strokeText(s, 0, h + 14); c.fillStyle = ['#aab4e0', '#ffe27a', '#ffffff'][k]; c.fillText(s, 0, h + 14); }
   c.restore();
+}
+// 生き物までの火の道：流れる金の糸
+function drawRoute(ls, g, t) {
+  w.save(); w.lineCap = 'round'; w.lineJoin = 'round';
+  for (const [wd, c, dash] of [[5.5, 'rgba(255,170,60,.34)', []], [2.6, '#ffe27a', [9, 7]]]) {
+    w.lineWidth = wd; w.strokeStyle = c; w.setLineDash(dash); w.lineDashOffset = -t * 46; w.beginPath(); w.moveTo(ls[0].x, ls[0].y);
+    for (let i = 1; i < ls.length; i++) w.quadraticCurveTo((ls[i - 1].x + ls[i].x) / 2, (ls[i - 1].y + ls[i].y) / 2 + 7, ls[i].x, ls[i].y);
+    const e = ls.at(-1); w.lineTo(e.x + (g.x - e.x) * 0.72, e.y + (g.y - e.y) * 0.72); w.stroke();
+  }
+  w.restore();
+}
+// はじめの晩だけ：ここを押してみよう
+function drawHint(p, t) {
+  const r = 20 + Math.sin(t * 4) * 4; o.strokeStyle = LINE; o.lineWidth = 6; o.beginPath(); o.arc(p.x, p.y, r, 0, 7); o.stroke(); o.strokeStyle = '#ff7a5c'; o.lineWidth = 3; o.stroke();
+  o.font = `800 18px ${SERIF}`; const s = 'ここを押してみよう', tw = o.measureText(s).width + 24, y = p.y < 90 ? p.y + 36 : p.y - 68; o.fillStyle = '#fff3dc'; o.strokeStyle = LINE; o.lineWidth = 2; o.beginPath(); o.roundRect(p.x - tw / 2, y, tw, 32, 3); o.fill(); o.stroke(); o.fillStyle = '#a02a22'; o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillText(s, p.x, y + 17);
 }
 function drawAim(pre, at = ui.aim) {
   const { x, y } = at; o.lineCap = 'round';
@@ -311,6 +349,7 @@ function drawAim(pre, at = ui.aim) {
     const s = STARS[p.id], ey = p.y1 + (p.fall ?? 0), rad = s.reach ?? s.childRange; if (rad) { o.globalAlpha = 0.5; o.beginPath(); o.arc(p.x1, ey, rad, 0, 7); o.stroke(); } o.globalAlpha = 1; if (!p.hits.length || p.fall || s.kind === 'prep' || p.id === 'kamuro') { o.fillStyle = c; o.beginPath(); o.arc(p.x1, ey, 3, 0, 7); o.fill(); }
     if (p.goal) { o.strokeStyle = '#ff9ad2'; o.lineWidth = 3; o.beginPath(); o.arc(p.x1, p.y1, 9, 0, 7); o.stroke(); }
   }
+  for (const [j, col] of pre.marks ?? []) { const l = ui.live.lanterns[j]; if (!l) continue; const r = lanternR(l.k) + 8; o.beginPath(); for (let i = 0; i < 6; i++) o.lineTo(l.x + Math.cos(i * 1.0472) * r, l.y + Math.sin(i * 1.0472) * r); o.closePath(); o.strokeStyle = LINE; o.lineWidth = 5; o.stroke(); o.strokeStyle = col; o.lineWidth = 2.4; o.stroke(); } // 作り替える星が効く提灯は六角
   for (const j of pre.hits.keys()) { const l = ui.live.lanterns[j]; if (!l) continue; const r = lanternR(l.k) + 6 + Math.sin(ui.t * 6) * 1.2; o.strokeStyle = LINE; o.lineWidth = 5; o.beginPath(); o.arc(l.x, l.y, r, 0, 7); o.stroke(); o.strokeStyle = '#fff3b0'; o.lineWidth = 2.6; o.stroke(); }
   o.fillStyle = ui.pinned ? '#e2513f' : '#fff3d0'; o.strokeStyle = LINE; o.lineWidth = 2; o.beginPath(); o.arc(x, y, ui.pinned ? 7.5 : 5, 0, 7); o.fill(); o.stroke();
   // 玉の「上」の印（向きが分かるように）
@@ -337,14 +376,14 @@ const acts = {
   master, again: () => closeNight('again'), home: () => closeNight('home'),
   leave: () => { if (ui.over) closeNight('home'); else openSettings('leave'); }, back: () => { snd.paper(); go('map'); },
 };
-export function leaveNight() { app.s = { ...app.s, night: { ...app.s.night, used: [true, true, true] } }; persist(); closeDialog('leave'); finishNight(); }
+export function leaveNight() { ui.show = null; ui.token++; document.body.classList.remove('showing'); clearFx(); ui.live = liveOf(app.s.night.sky); app.s = { ...app.s, night: { ...app.s.night, used: [true, true, true] } }; persist(); closeDialog('leave'); finishNight(); }
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; wake();
   const [a, b] = el.dataset.act.split(':'); if (acts[a] && !el.closest('.dlg')) { acts[a](b); el.blur?.(); }
 });
 cO.addEventListener('pointerdown', (e) => {
   wake(); if (e.button === 2) return;
-  if (app.screen === 'night') { if (ui.show) { ui.fast = true; return; } if (canAim()) { setAim(e.clientX, e.clientY, true); ui.drag = { id: e.pointerId, aim: true }; cO.setPointerCapture(e.pointerId); note('盤', `狙う:${ui.tube + 1}:${Math.round(ui.aim.x)},${Math.round(ui.aim.y)}`); } } else if (app.screen === 'map') { ui.drag = { id: e.pointerId, x: e.clientX, cam: ui.camTo, moved: 0 }; cO.setPointerCapture(e.pointerId); } else if (app.screen === 'title') acts.start();
+  if (app.screen === 'night') { if (ui.show) { ui.fast = true; return; } if (!ui.over && ui.enter <= 1) ui.enter = 9; if (canAim()) { setAim(e.clientX, e.clientY, true); if (ui.hint) { if (Math.hypot(ui.aim.x - ui.hint.x, ui.aim.y - ui.hint.y) < 34) ui.aim = { ...ui.hint, rot: ui.rot }; ui.hint = null; } ui.drag = { id: e.pointerId, aim: true }; cO.setPointerCapture(e.pointerId); note('盤', `狙う:${ui.tube + 1}:${Math.round(ui.aim.x)},${Math.round(ui.aim.y)}`); } } else if (app.screen === 'map') { ui.drag = { id: e.pointerId, x: e.clientX, cam: ui.camTo, moved: 0 }; cO.setPointerCapture(e.pointerId); } else if (app.screen === 'title') acts.start();
 });
 cO.addEventListener('pointermove', (e) => {
   if (app.screen === 'night') { if (canAim() && (ui.drag?.aim || !ui.pinned) && e.pointerType !== 'touch' || ui.drag?.aim) setAim(e.clientX, e.clientY, !!ui.drag?.aim); describe(e.clientX, e.clientY); } else if (app.screen === 'map' && ui.drag?.id === e.pointerId) { const d = e.clientX - ui.drag.x; ui.drag.moved = Math.max(ui.drag.moved, Math.abs(d)); ui.camTo = ui.cam = camClamp(ui.drag.cam - d / V.s); }
@@ -361,8 +400,8 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') ui.fast = false; });
 
 // ---- 確かめの場面 ----
-const mid = () => { const s = G.newGame(); s.nights = 9; s.coins = 320; s.stars = { kiku: 18, kamuro: 7, senrin: 3, uki: 4, gin: 3, botan: 3, kin: 3 }; s.cores = ['oi']; for (const [i, id] of ['neko', 'suzume', 'usagi', 'kaeru', 'kame', 'shika'].entries()) s.awake[id] = { times: 1, shots: (i % 3) + 1, big: 40 * 4 ** i }; s.shells = [{ size: 1, core: 'none', slots: ['kiku', 'kamuro', 'kiku', 'kamuro', 'kiku', 'kamuro', 'kiku', 'kamuro'] }, { size: 1, core: 'oi', slots: ['uki', 'uki', 'kin', 'kin', 'gin', 'gin', 'uki', 'kin'] }, { size: 0, core: 'none', slots: ['kiku', 'botan', 'kiku', null, 'kiku', null] }]; return s; };
-const late = () => { const s = mid(); s.coins = 12345; s.nights = 40; s.sight = 2; for (const id of IDS) s.awake[id] = { times: 2, shots: 1, big: 123456789 }; s.cores = ['tou', 'omo', 'oi', 'kaze', 'nobi', 'nokori']; for (const id of Object.keys(STARS)) s.stars[id] = 14; s.shells = [0, 1, 2].map((i) => ({ size: 4, core: ['kaze', 'omo', 'nobi'][i], slots: Array.from({ length: 16 }, (_, k) => Object.keys(STARS)[(k * (i + 1)) % 12]) })); return s; };
+const mid = () => { const s = G.newGame(); s.nights = 9; s.coins = 320; s.stars = { kiku: 18, kamuro: 7, senrin: 3, uki: 4, gin: 3, botan: 3, kin: 3 }; s.cores = ['oi']; for (const [i, id] of ['neko', 'suzume', 'usagi', 'kaeru', 'kame', 'shika'].entries()) s.awake[id] = { times: 1, shots: (i % 3) + 1, big: 40 * 4 ** i, rank: (i % 3) + 1 }; s.shells = [{ size: 1, core: 'none', slots: ['kiku', 'kamuro', 'kiku', 'kamuro', 'kiku', 'kamuro', 'kiku', 'kamuro'] }, { size: 1, core: 'oi', slots: ['uki', 'uki', 'kin', 'kin', 'gin', 'gin', 'uki', 'kin'] }, { size: 0, core: 'none', slots: ['kiku', 'botan', 'kiku', null, 'kiku', null] }]; return s; };
+const late = () => { const s = mid(); s.coins = 12345; s.nights = 40; s.sight = 2; for (const id of IDS) s.awake[id] = { times: 2, shots: 1, big: 123456789, rank: 2 }; s.cores = ['tou', 'omo', 'oi', 'kaze', 'nobi', 'nokori']; for (const id of Object.keys(STARS)) s.stars[id] = 14; s.shells = [0, 1, 2].map((i) => ({ size: 4, core: ['kaze', 'omo', 'nobi'][i], slots: Array.from({ length: 16 }, (_, k) => Object.keys(STARS)[(k * (i + 1)) % 12]) })); return s; };
 const atNight = (s, id, aim, tube = 0) => { app.s = G.startNight(s, id); return () => { go('night', { now: true }); ui.tube = tube; if (aim) { ui.aim = { ...aim, rot: 0.2 }; ui.rot = 0.2; ui.pinned = true; } renderBarge(); }; };
 scene('start', '題名', () => { app.s = G.newGame(); return () => { go('title', { now: true }); demo(true); }; });
 scene('map', '絵巻（はじめ）', () => { app.s = G.newGame(); return () => { go('map', { now: true, pick: 'neko' }); }; });
@@ -375,6 +414,8 @@ for (const id of IDS) scene(`n-${id}`, `晩：${CREATURES[id].name}`, () => atNi
 const atResult = (id, won) => { app.s = G.startNight(won ? mid() : G.newGame(), id); return () => { go('night', { now: true }); app.s = { ...app.s, night: { ...app.s.night, used: [true, true, !won], lit: 84, best: 1864, coins: 8, shots: [1, 2], sky: { ...app.s.night.sky, goals: app.s.night.sky.goals.map((g) => ({ ...g, awake: won, got: won ? g.need : g.need / 2 })) } } }; ui.live = liveOf(app.s.night.sky); finishNight(); }; };
 scene('win', '起こした（初めて）', () => atResult('kappa', true));
 scene('show', '火が走っている途中', () => { app.s = G.startNight({ ...late(), shells: mid().shells.map((x) => ({ ...x, size: 1 })) }, 'kame'); return () => { go('night', { now: true }); ui.tube = 0; ui.aim = { x: 480, y: 220, rot: 0 }; ui.pinned = true; launch(); skip(0.8); }; });
+scene('aim', '狙っている（火の道）', () => atNight({ ...late(), sight: 0, shells: mid().shells }, 'kame', { x: 480, y: 220 }));
+scene('again', '起こした（2回目・銀）', () => { const f = atResult('kame', true); return f; });
 scene('after', '打った後（火の道が残る）', () => { app.s = G.startNight({ ...late(), sight: 0, shells: mid().shells.map((x) => ({ ...x, size: 1 })) }, 'kame'); return () => { go('night', { now: true }); ui.tube = 0; ui.aim = { x: 640, y: 220, rot: 0 }; ui.pinned = true; launch(); ui.show.skip(); ui.aim = null; }; });
 scene('lose', '夜が明けた', () => atResult('neko', false));
 scene('help', '花火帳', () => { app.s = mid(); return () => { go('map', { now: true }); openHelp(); }; });
@@ -384,7 +425,7 @@ scene('settings', '設定', () => { return () => { go('map', { now: true }); ope
 export const debug = { app, ui, go, launch, V, G };
 
 // ---- 始める ----
-function fit() { resize([cW, cF, cO]); clearBg(); clearSprites(); ui.cam = ui.camTo = camClamp(app.screen === 'map' ? ui.camTo : camOf(app.place)); V.cam = ui.cam; if (app.screen === 'night') paintBarge(); if (app.screen === 'bench') openBench(); }
+function fit() { resize([cW, cF, cO]); clearBg(); clearSprites(); ui.cam = ui.camTo = camClamp(app.screen === 'map' ? ui.camTo : camOf(app.place)); V.cam = ui.cam; if (app.screen === 'night') paintBarge(); if (app.screen === 'bench') { if (!ui.show) ui.live = liveOf(PRACTICE()); openBench(); } }
 window.addEventListener('resize', fit);
 let after = null; if (TEST && SCENES[SCENE]) after = SCENES[SCENE].setup() ?? null;
 fit(); go('title', { now: true }); if (!after && app.s.night && !TEST) { app.place = CREATURES[app.s.night.id].place; } after?.();

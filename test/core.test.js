@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/core/game.js';
-import { mk, fire, starPaths, strings, done } from '../src/core/sky.js';
+import { mk, fire, starPaths, litBy, routes, strings, done } from '../src/core/sky.js';
 import { emptyShell, SIZES } from '../src/core/stars.js';
 import { makeSky } from '../src/core/gen.js';
 import { CREATURES, IDS } from '../src/core/creatures.js';
 import { playThrough } from '../src/core/player.js';
+import { masterPlan } from '../src/core/bot.js';
+import { rng } from '../src/core/gen.js';
 
 const sky = (lanterns, goals = [], o = {}) => ({ lanterns, goals, clouds: [], wind: null, ropes: [], rain: 0, drift: 0, ...o });
 const shell = (list, core = 'none', size = 0) => ({ size, core, slots: Array.from({ length: SIZES[size].slots }, (_, i) => list[i] ?? null) });
@@ -27,8 +29,8 @@ test('fire は空を書き換えず、同じ狙いなら同じ結果', () => {
 });
 test('画面の予告（輪のつく提灯）と、本当に火がつく提灯が同じ', () => {
   for (const id of ['neko', 'kappa', 'tako', 'tengu']) for (let k = 0; k < 6; k++) {
-    const s = makeSky(id, k), sh = shell(['kiku', 'kamuro', 'botan', 'yanagi', 'kiku', 'kamuro']), aim = { x: 150 + k * 150, y: 120 + k * 40, rot: k * 0.4 };
-    const want = new Set(starPaths(s, sh, aim).flatMap((p) => p.hits.map((h) => h.j)));
+    const s = makeSky(id, k), sh = shell(['kiku', 'kamuro', 'botan', 'yanagi', 'senrin', 'hachi']), aim = { x: 150 + k * 150, y: 120 + k * 40, rot: k * 0.4 };
+    const want = new Set(litBy(s, starPaths(s, sh, aim)).keys());
     const log = fire(s, sh, aim, { log: true }).log, sparked = new Set(log.filter((e) => ['spark', 'hop', 'jump'].includes(e.e)).map((e) => e.to));
     const got = new Set(log.filter((e) => e.e === 'hit').map((e) => e.j));
     for (const j of got) assert.ok(want.has(j) || sparked.has(j), `${id} ${k}：予告にない提灯 ${j}`);
@@ -87,4 +89,37 @@ test('保存できる形（JSON にして戻しても同じ）で、今やるこ
 test('通しのボットは、どちらの組み方でも龍を起こせる', () => {
   for (const style of ['plain', 'prep']) { const r = playThrough(3, { style }); assert.ok(r.clear, style); assert.equal(r.segs.length, IDS.length); assert.ok(r.nights < 70, `${style} ${r.nights}晩`); }
   assert.equal(emptyShell(2).slots.length, 10);
+});
+test('火の道：輪のつく提灯から生き物までの一番短い道。切れていれば無い', () => {
+  const s = sky([mk(200, 200), mk(280, 200), mk(360, 200), mk(700, 400)], [goal({ x: 450, y: 200 })]);
+  const [q] = routes(s, [0]); assert.deepEqual(q.path, [0, 1, 2]); assert.equal(q.n, 3); assert.deepEqual(routes(s, [3]), [null]);
+});
+test('届いた数は、起こし切れなくても given に出る。しかが驚いても、前の玉の分は残る', () => {
+  const s = sky([mk(200, 200), mk(280, 200)], [goal({ x: 370, y: 200, need: 1e6, oneShot: true })]), r = fire(s, shell(['kiku']), UP);
+  assert.ok(r.given[0] > 0); assert.equal(r.sky.goals[0].got, 0);
+  const d = fire(sky([mk(200, 200), mk(280, 200)], [goal({ x: 370, y: 200, need: 1e6, got: 7, flee: 1 })]), shell(['kiku']), UP); assert.equal(d.sky.goals[0].got, 7); assert.equal(d.given[0], 0);
+});
+test('葉っぱ提灯は、銀星か金星で化けの皮がはがれる。残り芯で吊るし直した大提灯は、たまった数も0から', () => {
+  const l = fire(sky([mk(200, 200, 'ha')]), shell(['gin']), UP).sky.lanterns[0]; assert.equal(l.k, 'plus'); assert.equal(l.add, 6);
+  const o = fire(sky([mk(200, 200, 'oo', { th: 2 })]), shell(['kiku'], 'nokori'), UP).sky.lanterns[0]; assert.equal(o.st, 0); assert.equal(o.sum, 0);
+});
+test('玉は、手に入れた大きさまでなら小さい方にも替えられる。戻すと前の詰め方になる', () => {
+  let s = { ...G.newGame(), coins: 1000, stars: { kiku: 26 } }; s = G.buySize(s, 0); s = G.fillShell(s, 0, 'kiku'); assert.equal(s.shells[0].slots.filter(Boolean).length, 8);
+  const small = G.setSize(s, 0, 0); assert.equal(small.shells[0].slots.length, 6); assert.equal(G.freeStars(small, 'kiku'), G.freeStars(s, 'kiku') + 2); assert.equal(G.setSize(small, 0, 2), small);
+  assert.deepEqual(G.setSize(small, 0, 1).shells[0].slots, s.shells[0].slots); assert.equal(G.nextSize(small, 0).slots, 10, '次に買うのは、持っている大きさの次');
+});
+test('判は、一番大きい数字が眠りの10倍で銀・100倍で金。遠見と千里眼は、どちらを先にもらっても千里眼が残る', () => {
+  assert.deepEqual([1, 9.9, 10, 99, 100].map((v) => G.rankOf(v * 50, 50)), [1, 1, 2, 2, 3]);
+  const all = Object.fromEntries(IDS.filter((x) => x !== 'ryu' && x !== 'kuma').map((x) => [x, { times: 1, shots: 1, big: 1, rank: 1 }]));
+  const win = (b, id) => { let n = G.startNight(b, id); n = { ...n, night: { ...n.night, sky: { ...n.night.sky, goals: n.night.sky.goals.map((g) => ({ ...g, awake: true })) } } }; return G.endNight(n); };
+  const base = { ...G.newGame(), awake: all }; assert.equal(win(win(base, 'ryu'), 'kuma').sight, 2); assert.equal(win(base, 'kuma').sight, 1);
+});
+test('保存の中身を確かめる：正しい物は通り、欠けた物・知らない星・多すぎる星は断る', () => {
+  const s = G.startNight(G.newGame(), 'neko'), j = (o) => JSON.parse(JSON.stringify(o)); assert.deepEqual(G.checkSave(j(s)), j(s));
+  assert.equal(G.checkSave({ v: 1 }), null); assert.equal(G.checkSave({ ...j(s), stars: { kiku: 3 } }), null); assert.equal(G.checkSave({ ...j(s), shells: j(s).shells.slice(1) }), null); assert.equal(G.checkSave({ ...j(s), stars: { kiku: 18, nazo: 1 } }), null);
+  assert.equal(G.checkSave({ ...j(s), night: { id: 'neko' } }).night, null, '壊れた晩は、晩だけ捨てる'); assert.equal(G.startNight({ ...G.newGame(), shells: G.newGame().shells.map((x) => ({ ...x, slots: x.slots.map(() => null) })) }, 'neko').night, null, '玉が全部空なら晩へ行けない');
+});
+test('師匠は、仕込みの玉を持つ人には、よければ2発を見せる', () => {
+  const run = (it) => { let q; do q = it.next(); while (!q.done); return q.value; }; const s = makeSky('kujira', 0), full = (id, size, core = 'none') => ({ size, core, slots: Array(SIZES[size].slots).fill(id) });
+  const one = run(masterPlan(s, [full('botan', 3)], rng(1))), two = run(masterPlan(s, [full('kin', 3), full('botan', 3)], rng(1))); assert.equal(one.shots.length, 1); assert.ok(two.v >= one.v);
 });

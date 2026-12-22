@@ -1,12 +1,14 @@
-// 通しで遊ぶボット（人に近い狙い方）。style：plain＝菊と冠だけ、prep＝空を作り替える玉を1つ持つ
+// 通しで遊ぶボット。style：plain＝菊と冠だけ、prep＝空を作り替える玉を1つ持つ
+// eye：route＝画面に出る「生き物までの道」が長い所を30か所から選ぶ（人に近い）、calc＝20か所の結果を計算して一番よい所（うまい人）
 import * as G from './game.js';
 import { CREATURES, IDS } from './creatures.js';
 import { STARS, CORES } from './stars.js';
 import { rng } from './gen.js';
-import { someAim } from './bot.js';
+import { someAim, routeAim } from './bot.js';
 import { fire, done } from './sky.js';
 
 const LIGHT = ['kamuro', 'kiku'];
+const ODD = ['shika', 'kitsune', 'kingyo', 'unagi']; // 道の長さが当てにならない相手
 const PREP = ['kin', 'uki', 'tsuna', 'gin'];
 
 // 相手ごとに、人が考える事（単調さを測るため。同じ考え方の相手は同じ名前にする）
@@ -51,7 +53,7 @@ function prepAim(sky, sh, main, r) {
   return best;
 }
 
-export function playThrough(seed, { style = 'plain', max = 140, looks = 20 } = {}) {
+export function playThrough(seed, { style = 'plain', max = 140, looks = 20, eye = 'route' } = {}) {
   const r = rng(seed * 977);
   let s = G.newGame();
   const segs = new Map();
@@ -72,7 +74,7 @@ export function playThrough(seed, { style = 'plain', max = 140, looks = 20 } = {
       const sh = s.shells[t];
       const isPrep = sh.slots.filter((x) => x && STARS[x].kind === 'prep').length > sh.slots.length / 3;
       const main = [2, 1].find((x) => x !== t && G.canFire(s, x));
-      const aim = isPrep && main != null ? prepAim(s.night.sky, sh, s.shells[main], r).aim : someAim(s.night.sky, sh, r, looks).aim;
+      const aim = isPrep && main != null ? prepAim(s.night.sky, sh, s.shells[main], r).aim : eye === 'route' ? (ODD.includes(id) ? someAim(s.night.sky, sh, r, 6) : routeAim(s.night.sky, sh, r, 30)).aim : someAim(s.night.sky, sh, r, looks).aim;
       const kinds = [...new Set(sh.slots.filter(Boolean))].map((x) => STARS[x].name).sort().join('と');
       for (const k of [`相手：${ANSWER[id]}`, `玉：${kinds}${sh.core === 'none' ? '' : `・${CORES[sh.core].name}`}`]) g.actions[k] = (g.actions[k] ?? 0) + 1;
       s = G.shoot(s, t, aim).s;

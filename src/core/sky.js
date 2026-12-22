@@ -130,6 +130,22 @@ export function starPaths(sky, shell, aim, half = 0) {
   });
   return out;
 }
+// 千輪星が先で分かれた6つの、それぞれの当たり先
+export function splitOf(sky, p) {
+  const st = STARS.senrin, clouds = sky.clouds ?? [];
+  return Array.from({ length: st.child }, (_, i) => {
+    const an = (i / st.child) * Math.PI * 2 + Math.atan2(p.dy, p.dx), dx = Math.cos(an), dy = Math.sin(an);
+    const r = cut(clouds, p.x1, p.y1, dx, dy, st.childRange);
+    const h = along(sky.lanterns, p.x1, p.y1, dx, dy, r, (l) => l.st !== 2)[0], g = goalHit(sky, p.x1, p.y1, dx, dy, r);
+    return g && (!h || g.t < h.t) ? { g } : { h };
+  });
+}
+// 星が直に火をつける提灯：番号 → いくつの星が当たるか（作り替える星は数えない）
+export function litBy(sky, paths) {
+  const m = new Map(), put = (j) => m.set(j, (m.get(j) ?? 0) + 1);
+  for (const p of paths) if (STARS[p.id].kind === 'light') { if (p.id === 'senrin') { for (const q of splitOf(sky, p)) if (q.h) put(q.h.j); } else for (const h of p.hits) put(h.j); }
+  return m;
+}
 function goalHit(sky, x, y, dx, dy, range) {
   let best = null;
   sky.goals.forEach((g0, gi) => {
@@ -150,7 +166,7 @@ function goalHit(sky, x, y, dx, dy, range) {
 const cloneSky = (s) => ({ ...s, lanterns: s.lanterns.map((l) => ({ ...l, sum: l.k === 'oo' ? l.sum ?? 0 : 0 })), goals: s.goals.map((g) => ({ ...g })), ropes: (s.ropes ?? []).slice() });
 
 // 打ち上げる。sky は書き換えない。log が true なら、画面で流すための出来事も返す。
-// 戻り値：{ sky, lit, best（一番大きい数字）, coins, end（終わりの時刻）, log }
+// 戻り値：{ sky, lit, best（一番大きい数字）, coins, end（終わりの時刻）, given（体ごとに、この玉で届いた数）, log }
 export function fire(sky0, shell, aim, { log = false } = {}) {
   const sky = cloneSky(sky0);
   const ls = sky.lanterns, goals = sky.goals, clouds = sky.clouds ?? [];
@@ -159,7 +175,7 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
   const env = envOf(sky, shell, aim);
   const numOf = (id) => Math.max(1, Math.round(STARS[id].num * power * mult));
   const ev = log ? [] : null;
-  const shotGot = goals.map(() => 0);
+  const shotGot = goals.map(() => 0), given = goals.map(() => 0);
   let litN = 0, best = 0, coins = 0, end = 0;
 
   // 出来事の列（時刻の順）：[時刻, 種類, a, b, 値]
@@ -215,10 +231,10 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
       let ok = true;
       if (g.min && v < g.min) ok = false;
       if (g.max && v > g.max) ok = false;
-      if (g.flee && v > g.flee) { g.got -= shotGot[a]; shotGot[a] = 0; g.scared = true; ev?.push({ t, e: 'flee', g: a, v }); continue; }
+      if (g.flee && v > g.flee) { g.got -= shotGot[a]; shotGot[a] = 0; given[a] = 0; g.scared = true; ev?.push({ t, e: 'flee', g: a, v, got: g.got }); continue; }
       if (g.after != null && !goals[g.after].awake) ok = false;
       if (g.afterAll && goals.some((o) => o !== g && !o.awake)) ok = false;
-      if (ok) { g.got += v; shotGot[a] += v; if (g.got >= g.need) g.awake = true; }
+      if (ok) { g.got += v; shotGot[a] += v; given[a] += v; if (g.got >= g.need) g.awake = true; }
       ev?.push({ t, e: 'goal', g: a, v, ok, got: g.got, awake: g.awake });
     } else if (kind === FX) a(t);
   }
@@ -249,18 +265,14 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
     const vf = (d) => (shell.core === 'tou' ? Math.max(1, Math.round(v * (1 + d / 70))) : v); // 遠芯：遠いほど大きい
     if (p.goal && st.kind === 'light') push([at(p.goal.t), GOAL, p.goal.g, -1, vf(p.goal.t)]);
     if (p.id === 'kiku' || p.id === 'botan' || p.id === 'kamuro' || p.id === 'yanagi') for (const h of p.hits) push([at(h.t), HITL, h.j, 0, vf(h.t)]);
-    else if (p.id === 'hachi') { if (p.hits[0]) hop(at(p.hits[0].t), p.hits[0].j, st.hops, vf(p.hits[0].t)); } else if (p.id === 'gin') for (const h of p.hits) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.add += v; if (l.k === 'maru') l.k = 'plus'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul }); }, 0, 0]);
-    else if (p.id === 'kin') { const h = p.hits[0]; if (h) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.mul += 1; if (l.k === 'maru' || l.k === 'plus') l.k = 'bai'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul }); }, 0, 0]); } else if (p.id === 'tsuna') { if (p.hits.length > 1) push([at(p.hits[p.hits.length - 1].t), FX, (tt) => { for (let i = 1; i < p.hits.length; i++) sky.ropes.push([p.hits[i - 1].j, p.hits[i].j]); ev?.push({ t: tt, e: 'rope', js: p.hits.map((h) => h.j) }); }, 0, 0]); } else if (p.id === 'uki') push([at(p.len), FX, (tt) => { const [x, y] = free(p.x1, p.y1); ls.push({ ...mk(x, y, 'ko'), sum: 0 }); ev?.push({ t: tt, e: 'hang', j: ls.length - 1, x, y }); }, 0, 0]);
+    else if (p.id === 'hachi') { if (p.hits[0]) hop(at(p.hits[0].t), p.hits[0].j, st.hops, vf(p.hits[0].t)); } else if (p.id === 'gin') for (const h of p.hits) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.add += v; if (l.k === 'maru' || l.k === 'ha') l.k = 'plus'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul, k: l.k }); }, 0, 0]);
+    else if (p.id === 'kin') { const h = p.hits[0]; if (h) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.mul += 1; if (l.k === 'maru' || l.k === 'plus' || l.k === 'ha') l.k = 'bai'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul, k: l.k }); }, 0, 0]); } else if (p.id === 'tsuna') { if (p.hits.length > 1) push([at(p.hits[p.hits.length - 1].t), FX, (tt) => { for (let i = 1; i < p.hits.length; i++) sky.ropes.push([p.hits[i - 1].j, p.hits[i].j]); ev?.push({ t: tt, e: 'rope', js: p.hits.map((h) => h.j) }); }, 0, 0]); } else if (p.id === 'uki') push([at(p.len), FX, (tt) => { const [x, y] = free(p.x1, p.y1); ls.push({ ...mk(x, y, 'ko'), sum: 0 }); ev?.push({ t: tt, e: 'hang', j: ls.length - 1, x, y }); }, 0, 0]);
     else if (p.id === 'yose') push([at(p.len), FX, (tt) => { const mv = []; ls.forEach((l, j) => { if (l.st === 2) return; const d = Math.hypot(l.x - p.x1, l.y - p.y1); if (d > st.reach) return; const k = Math.max(d * (1 - st.pull), Math.min(d, 30)) / (d || 1); l.x = p.x1 + (l.x - p.x1) * k; l.y = p.y1 + (l.y - p.y1) * k; mv.push([j, l.x, l.y]); }); ev?.push({ t: tt, e: 'pull', x: p.x1, y: p.y1, mv }); }, 0, 0]);
     else if (p.id === 'tsugi') push([at(p.len), FX, (tt) => { const js = []; ls.forEach((l, j) => { if (l.st !== 2 || Math.hypot(l.x - p.x1, l.y - p.y1) > st.reach) return; l.st = 0; l.sum = 0; js.push(j); }); ev?.push({ t: tt, e: 'rehang', x: p.x1, y: p.y1, js }); }, 0, 0]);
     else if (p.id === 'senrin') push([at(p.len), FX, (tt) => {
       ev?.push({ t: tt, e: 'split', x: p.x1, y: p.y1, n: st.child, r: st.childRange });
-      for (let i = 0; i < st.child; i++) {
-        const an = (i / st.child) * Math.PI * 2 + Math.atan2(p.dy, p.dx), dx = Math.cos(an), dy = Math.sin(an);
-        const r = cut(clouds, p.x1, p.y1, dx, dy, st.childRange);
-        const h = along(ls, p.x1, p.y1, dx, dy, r, (l) => l.st !== 2)[0];
-        const g = goalHit(sky, p.x1, p.y1, dx, dy, r);
-        if (g && (!h || g.t < h.t)) push([tt + g.t / STAR_SPEED, GOAL, g.g, -1, vf(p.len)]);
+      for (const { h, g } of splitOf(sky, p)) {
+        if (g) push([tt + g.t / STAR_SPEED, GOAL, g.g, -1, vf(p.len)]);
         else if (h) push([tt + h.t / STAR_SPEED, HITL, h.j, 0, vf(p.len)]);
       }
     }, 0, 0]);
@@ -287,7 +299,7 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
   // 玉のあとの片付け
   for (const l of ls) {
     if (l.st === 1) l.st = 0;
-    if (shell.core === 'nokori' && l.st === 2 && l.val != null && sky0.lanterns[ls.indexOf(l)]?.st !== 2) { l.st = 0; l.add = 1; l.mul = 1; l.val = null; if (l.k === 'plus' || l.k === 'bai') l.k = 'maru'; }
+    if (shell.core === 'nokori' && l.st === 2 && l.val != null && sky0.lanterns[ls.indexOf(l)]?.st !== 2) { l.st = 0; l.add = 1; l.mul = 1; l.val = null; l.sum = 0; if (l.k === 'plus' || l.k === 'bai') l.k = 'maru'; }
   }
   if (sky.rain) for (const l of ls) if (l.st !== 2) { l.add += sky.rain; if (l.k === 'maru') l.k = 'plus'; }
   goals.forEach((g) => {
@@ -298,7 +310,7 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
     if (g.hops) { g.hop = ((g.hop ?? 0) + 1) % g.hops.length; [g.x, g.y] = g.hops[g.hop]; }
   });
   if (sky.drift) sky.clouds = clouds.map((c) => ({ ...c, x: ((c.x + sky.drift + 200) % (W + 400)) - 200 }));
-  return { sky, lit: litN, best, coins, end, log: ev };
+  return { sky, lit: litN, best, coins, end, given, log: ev };
 }
 
 // 提灯どうしの糸（火が走る道）。画面で見せる用。[{ a, b, both }]（both でなければ a → b だけ）
@@ -327,5 +339,22 @@ export function feeders(sky, shell = null, aim = null) {
     sky.goals.forEach((g, gi) => { if (!g.awake && goalReach(l, goalAt(g, 0), env) >= 0 && !(sky.clouds?.length && blocked(sky.clouds, l.x, l.y, g.x, g.y))) out.push({ j, g: gi }); });
   });
   return out;
+}
+// 火がつく提灯から、体ごとに一番近い道：[{ n: 提灯いくつ分, path: [提灯の番号…] } | null]。長いほど数字が育ちやすい
+export function routes(sky, hits, links = strings(sky), feed = feeders(sky)) {
+  const prev = new Map(), dist = new Map(), q = [...hits], next = new Map();
+  for (const j of q) { prev.set(j, -1); dist.set(j, 1); }
+  const put = (a, b) => { if (!next.has(a)) next.set(a, []); next.get(a).push(b); };
+  for (const e of links) { put(e.a, e.b); if (e.both) put(e.b, e.a); }
+  for (const [a, b] of sky.ropes ?? []) if (sky.lanterns[a].st !== 2 && sky.lanterns[b].st !== 2) { put(a, b); put(b, a); }
+  for (let i = 0; i < q.length; i++) for (const b of next.get(q[i]) ?? []) if (!dist.has(b)) { prev.set(b, q[i]); dist.set(b, dist.get(q[i]) + 1); q.push(b); }
+  return sky.goals.map((g, gi) => {
+    let best = null;
+    for (const f of feed) if (f.g === gi && dist.has(f.j) && (!best || dist.get(f.j) < best.n)) best = { n: dist.get(f.j), j: f.j };
+    if (!best || g.awake) return null;
+    const path = [];
+    for (let j = best.j; j >= 0; j = prev.get(j)) path.unshift(j);
+    return { n: best.n, path };
+  });
 }
 export const done = (sky) => sky.goals.every((g) => g.awake);

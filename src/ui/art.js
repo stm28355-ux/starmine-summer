@@ -45,16 +45,26 @@ function body(c, k, on) {
   if (k === 'suzu') { c.fillStyle = '#ffd24a'; c.strokeStyle = '#7a4a10'; c.lineWidth = 1.3; c.beginPath(); c.arc(0, 0, 6.6, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.moveTo(-6, 1); c.lineTo(6, 1); c.stroke(); c.fillStyle = '#7a4a10'; c.beginPath(); c.arc(0, 3.6, 1.5, 0, 7); c.fill(); }
   if (k === 'naga') { c.fillStyle = L.ink; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, s * 16); c.lineTo(-5, s * 8); c.lineTo(5, s * 8); c.fill(); } }
 }
-export function lanternText(l) { return l.k === 'plus' ? `＋${big(l.add)}` : l.k === 'bai' ? (l.add > 1 ? `×${l.mul}` : `×${l.mul}`) : l.k === 'oo' ? big(Math.max(0, l.th - (l.sum ?? 0))) : l.k === 'ha' ? '1' : ''; }
+// 提灯に書く数字：[真ん中, 札]。＋ と × は、どの種類の提灯でも必ず両方出す（星や雨で増えた分も見える）
+export function lanternText(l) {
+  const add = l.add > 1 ? `＋${big(l.add)}` : '', mul = l.mul > 1 ? `×${l.mul}` : '';
+  if (l.k === 'ha') return ['1', ''];
+  if (l.k === 'oo') return [big(Math.max(0, l.th - (l.sum ?? 0))), add + mul];
+  if (l.k === 'bai') return [mul, add];
+  if (l.k === 'plus') return [add, mul];
+  return ['', add + mul];
+}
 function label(c, l) {
-  const s = lanternText(l); if (!s) return;
-  const L = LOOK[l.k]; c.fillStyle = L.ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const [s, sub] = lanternText(l), L = LOOK[l.k];
+  if (sub) { c.font = `800 10.5px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; const tw = c.measureText(sub).width + 6, y = L.h + 7; c.fillStyle = sub[0] === '×' ? '#ffcf3a' : '#e2513f'; c.strokeStyle = LINE; c.lineWidth = 1.4; c.beginPath(); c.roundRect(-tw / 2, y - 6.5, tw, 13, 3); c.fill(); c.stroke(); c.fillStyle = sub[0] === '×' ? '#5a2410' : '#fff'; c.fillText(sub, 0, y + 0.5); }
+  if (!s) return;
+   c.fillStyle = L.ink; c.textAlign = 'center'; c.textBaseline = 'middle';
   const z = l.k === 'oo' ? 19 : s.length > 4 ? 9 : s.length > 3 ? 10.5 : s.length > 2 ? 12.5 : 14.5; c.font = `800 ${z}px ${SERIF}`; c.fillText(s, 0, 1);
 }
 // 提灯1つ。st：0 まだ・1 火がついた・2 咲き終わった
 export function drawLantern(c, l, t, st = 0, hot = 0) {
   if (st === 2) { c.save(); c.globalAlpha *= 0.5; c.translate(l.x, l.y); c.strokeStyle = '#c9b2a0'; c.lineWidth = 1; const L = LOOK[l.k]; c.beginPath(); c.ellipse(0, 0, L.w * 0.72, L.h * 0.72, 0, 0, 7); c.stroke(); c.beginPath(); c.ellipse(0, 0, L.w * 0.3, L.h * 0.72, 0, 0, 7); c.stroke(); c.restore(); return; }
-  const key = `${l.k}|${lanternText(l)}|${st}`;
+  const key = `${l.k}|${lanternText(l).join('|')}|${st}`;
   let sp = sprites.get(key);
   const k = V.s * V.dpr, R = LOOK[l.k].h + 26;
   if (!sp) {

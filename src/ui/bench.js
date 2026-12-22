@@ -30,7 +30,7 @@ function render() {
   const s = app.s, el = $('bench');
   el.querySelector('.tamas').innerHTML = s.shells.map((sh, i) => {
     const z = SIZES[sh.size], nx = G.nextSize(s, i);
-    return `<div class="tamaBox ${i === sel ? 'on' : ''}" data-tama="${i}"><canvas data-shell="${i}"></canvas><div class="side"><h3>${z.name}</h3><p>星の数字 <b>×${z.power}</b><br>芯 <b>${CORES[sh.core].name}</b></p>
+    return `<div class="tamaBox ${i === sel ? 'on' : ''}" data-tama="${i}"><canvas data-shell="${i}"></canvas><div class="side"><h3>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:-1" ${sh.size ? '' : 'disabled'} aria-label="小さい玉に替える">◀</button>` : ''}<span>${z.name}</span>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:1" ${sh.size < G.ownSize(sh) ? '' : 'disabled'} aria-label="大きい玉に替える">▶</button>` : ''}</h3><p>星の数字 <b>×${z.power}</b><br>芯 <b>${CORES[sh.core].name}</b></p>
       ${nx ? `<button class="kifuda up" data-b="size:${i}" ${s.coins >= nx.price ? '' : 'disabled'}><b>${nx.name}へ</b><small>区画${nx.slots} 数字×${nx.power}</small><em>−${big(nx.price)}</em></button>` : '<p class="max">一番大きい玉</p>'}
       <div class="row"><button class="kifuda" data-b="fill:${i}" ${hand && STARS[hand] ? '' : 'disabled'}>埋める</button><button class="kifuda" data-b="clear:${i}" ${sh.slots.some(Boolean) ? '' : 'disabled'}>空にする</button></div></div></div>`;
   }).join('') + `<button class="han big" data-b="test">試し打ち</button><button class="kifuda back" data-act="back">絵巻へ戻る</button>`;
@@ -66,7 +66,7 @@ function touch(i, at, mode) {
   if (at < 0) return;
   if (mode === 'off' || !hand) { if (sh.slots[at] && apply(G.setSlot(app.s, i, at, null), 'put')) note('盤', `外す:${i + 1}:${at}`); return; }
   if (!STARS[hand] || sh.slots[at] === hand) return;
-  if (G.freeStars(app.s, hand) <= 0) { snd.no(); msg = `${STARS[hand].name}は、もう残っていない。ほかの玉から外すか、星屋で買う`; return; }
+  if (G.freeStars(app.s, hand) <= 0) { snd.no(); msg = `${STARS[hand].name}は、もう残っていない。ほかの玉から外すか、下の「＋1」で増やす`; return; }
   if (apply(G.setSlot(app.s, i, at, hand), 'put')) note('盤', `詰める:${i + 1}:${at}:${hand}`);
 }
 const root = $('bench');
@@ -85,7 +85,7 @@ root.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerup', () => { painting = null; }); window.addEventListener('blur', () => { painting = null; });
 root.addEventListener('click', (e) => {
   const b = e.target.closest('[data-b]'); if (!b || b.disabled) { const box = e.target.closest('[data-tama]'); if (box && +box.dataset.tama !== sel) { sel = +box.dataset.tama; snd.tap(); render(); } return; }
-  const [a, v] = b.dataset.b.split(':');
-  if (a === 'take') { hand = hand === v ? null : v; msg = ''; snd.tap(); } else if (a === 'buy') apply(G.buyStar(app.s, v), 'buy'); else if (a === 'size') { sel = +v; apply(G.buySize(app.s, +v), 'buy'); } else if (a === 'fill') { sel = +v; if (hand) apply(G.fillShell(app.s, +v, hand), 'put'); } else if (a === 'clear') { sel = +v; apply(G.clearShell(app.s, +v), 'put'); } else if (a === 'test') { practice(app.s.shells[sel]); return; }
+  const [a, v, d] = b.dataset.b.split(':');
+  if (a === 'take') { hand = hand === v ? null : v; msg = ''; snd.tap(); } else if (a === 'buy') apply(G.buyStar(app.s, v), 'buy'); else if (a === 'size') { sel = +v; apply(G.buySize(app.s, +v), 'buy'); } else if (a === 'sz') { sel = +v; apply(G.setSize(app.s, +v, app.s.shells[+v].size + +d), 'put'); } else if (a === 'fill') { sel = +v; if (hand) apply(G.fillShell(app.s, +v, hand), 'put'); } else if (a === 'clear') { sel = +v; apply(G.clearShell(app.s, +v), 'put'); } else if (a === 'test') { practice(app.s.shells[sel]); return; }
   note('盤', `台:${b.dataset.b}`); render();
 });

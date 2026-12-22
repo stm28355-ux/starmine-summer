@@ -1,5 +1,5 @@
 // 保存（ブラウザに自動）・設定・記録・書き出しと読み込み。?test のときは別の場所に保存する。
-import { SAVE_VERSION } from '../core/game.js';
+import { SAVE_VERSION, checkSave } from '../core/game.js';
 import { TEST } from './test.js';
 
 const ID = 'starmine-summer';
@@ -11,8 +11,9 @@ const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'nul
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
 export function load() {
-  const o = read(KEY, null);
-  return o && o.v === SAVE_VERSION ? o : null;
+  const o = read(KEY, null), s = o && checkSave(o);
+  if (o && !s) write(`${KEY}-old`, o); // 読めない保存は、消さずに別の名前で残す
+  return s || null;
 }
 export const save = (s) => write(KEY, s);
 export const wipe = () => localStorage.removeItem(KEY);
@@ -34,5 +35,7 @@ export function importText(text) {
   const o = JSON.parse(text);
   if (o.game !== ID || o.v !== SAVE_VERSION) throw new Error('このゲームの書き出しではありません');
   delete o.game;
-  return o;
+  const s = checkSave(o);
+  if (!s) throw new Error('中身が読めません');
+  return s;
 }

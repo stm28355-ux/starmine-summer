@@ -1,5 +1,6 @@
 // 晩ごとの空を選び、「何の数字で起きるか」を合わせて src/core/skies.js に書く。
-// 人に近いボット（1発に20か所思いつく）が3発で起こせるかを何度も試し、真ん中あたりを need にする。
+// 人に近いボット（空を眺めて、画面に出る「生き物までの道」が一番長い所へ打つ）が3発でどこまで届くかを何度も試し、
+// 起こせる割合が段ごとのねらい（WIN）になる数を need にする。道が当てにならない相手（READ が some）は、6か所思いついて一番よい所。
 // node tools/skies.mjs [--per 14]（生き物ごとに別のプロセスで並べて回す。30秒ほど）
 import { spawn } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
@@ -7,16 +8,17 @@ import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { CREATURES, IDS } from '../src/core/creatures.js';
 import { genSky, rng } from '../src/core/gen.js';
-import { someAim, bestAim, night, naiveAim } from '../src/core/bot.js';
+import { someAim, routeAim, bestAim, night, naiveAim } from '../src/core/bot.js';
 import { SIZES } from '../src/core/stars.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const PER = Number(arg('--per', 14));
 // 会える頃の、ふつうの人の手持ち（空を作り替える星は使わない）
 export const refShell = (tier) => { const size = [0, 0, 1, 2, 3, 3][tier]; const n = SIZES[size].slots; return { size, core: 'none', slots: Array.from({ length: n }, (_, i) => (i % 2 && tier > 0 ? 'kamuro' : 'kiku')) }; };
-// 段3からは、作り替えの星を1つの玉に入れている人を基準にする（火だけの人は、組み方を考え直す所）
-export const refTrio = (tier) => { const a = refShell(tier); if (tier < 3) return [a, a, a]; const mixP = ['uki', 'kin', 'gin', 'kin']; return [{ ...a, core: 'oi', slots: a.slots.map((_, i) => mixP[i % 4]) }, a, a]; };
-const HARD = [0.6, 1, 1.15, 1.25, 1.3, 1.25];
+export const refTrio = (tier) => { const a = refShell(tier); return [a, a, a]; };
+const WIN = [0.92, 0.6, 0.5, 0.42, 0.38, 0.4];
+const SOME = ['shika', 'kitsune', 'kingyo', 'unagi'];
+const LOOK = 30, looker = (id) => (r) => (sky, sh) => (SOME.includes(id) ? someAim(sky, sh, r, 6) : routeAim(sky, sh, r, LOOK));
 const nice = (v) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.max(1, Math.round(v / k)) * k; };
 const med = (a, p = 0.5) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
 
@@ -31,10 +33,10 @@ function reach(id, sky0, trio, pick) {
   return Math.min(...sky.goals.map((g) => g.got / (c.body[g.i ?? 0]?.weight ?? 1)));
 }
 // 届く数の合計を、体ごとに 0〜1 で見る代わりに、ばらつきをならすための狙い（体が複数の時は一番足りない体を増やす）
-function pickFor(r) {
+function pickFor(r, n = 20) {
   return (sky, sh) => {
     let best = null;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < n; i++) {
       const o = someAim(sky, sh, r, 1);
       const v = o.r.sky.goals.reduce((a, g) => a + Math.log10(1 + g.got), 0);
       if (!best || v > best.v) best = { v, aim: o.aim, r: o.r };
@@ -55,14 +57,14 @@ if (arg('--id', null)) {
     const r = rng(seed * 101 + 5);
     let need = 0;
     if (!c.fixed) {
-      const m = Array.from({ length: 9 }, () => reach(id, sky, trio, pickFor(r)));
-      need = nice(med(m, 0.55) * (c.ease ?? 1) * HARD[c.tier]);
+      const m = Array.from({ length: 15 }, () => reach(id, sky, trio, SOME.includes(id) ? pickFor(r, 6) : looker(id)(r)));
+      need = nice(med(m, 1 - WIN[c.tier]) * (c.ease ?? 1));
       if (!(need >= c.range[0] && need <= c.range[1] * (c.tier > 2 ? 20 : 2))) continue;
     }
     // 確かめ：師匠（全部試す）は起こせて、素直（当たる数が多い所）だけでは起こせない空を残す
     const real = genSky(id, seed, need);
-    const rate = Array.from({ length: 6 }, () => night(real, trio, (a, b) => someAim(a, b, r, 20), c.rounds).won).filter(Boolean).length;
-    if (rate < (c.tier ? 1 : 4) || rate > (c.tier ? 5 : 6)) continue;
+    const rate = Array.from({ length: 10 }, () => night(real, trio, looker(id)(r), c.rounds).won).filter(Boolean).length / 10;
+    if (!c.fixed && Math.abs(rate - WIN[c.tier]) > (c.tier ? 0.25 : 0.12)) continue;
     if (!night(real, trio, (a, b) => bestAim(a, b, { step: 60, turns: 2, fine: false }), c.rounds).won) continue;
     if (c.tier > 0 && night(real, trio, naiveAim, c.rounds).won) continue;
     out.push([seed, need]);

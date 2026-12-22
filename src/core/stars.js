@@ -4,11 +4,11 @@
 
 export const STARS = {
   kiku: { name: '菊星', kind: 'light', range: 170, num: 2, price: 12, color: '#ff8a3c', desc: 'まっすぐ飛び、最初の提灯に火をつける' },
-  kamuro: { name: '冠星', kind: 'light', range: 210, num: 3, price: 26, color: '#ffd76a', desc: '通り道の提灯ぜんぶに火をつける' },
-  botan: { name: '牡丹星', kind: 'light', range: 90, num: 9, price: 22, color: '#ff4f79', desc: '近くにしか届かないが、大きな数字を運ぶ' },
-  yanagi: { name: '柳星', kind: 'light', range: 70, fall: 270, num: 3, price: 28, color: '#e8c98a', desc: '少し飛んでから真下へ落ち、下の提灯ぜんぶに火をつける' },
-  hachi: { name: '蜂星', kind: 'light', range: 130, num: 4, hops: 4, hop: 120, price: 30, color: '#ffe14a', desc: '火をつけたら、次の提灯へ4回とび移る' },
-  senrin: { name: '千輪星', kind: 'light', range: 150, num: 4, child: 6, childRange: 75, price: 30, color: '#c58bff', desc: '提灯を飛びこえ、先で6つに分かれて火をつける' },
+  kamuro: { name: '冠星', kind: 'light', range: 210, num: 7, price: 26, color: '#fff0c4', desc: '通り道の提灯ぜんぶに火をつける' },
+  botan: { name: '牡丹星', kind: 'light', range: 90, num: 4, price: 22, color: '#ff4f79', desc: '遠くへは飛ばない。近くの提灯に数字が集まる' },
+  yanagi: { name: '柳星', kind: 'light', range: 70, fall: 270, num: 3, price: 28, color: '#5fd38a', desc: '少し飛んでから真下へ落ち、下の提灯ぜんぶに火をつける' },
+  hachi: { name: '蜂星', kind: 'light', range: 130, num: 3, hops: 4, hop: 120, price: 30, color: '#ffe14a', desc: '火をつけたら、次の提灯へ4回とび移る' },
+  senrin: { name: '千輪星', kind: 'light', range: 150, num: 9, child: 6, childRange: 75, price: 30, color: '#c58bff', desc: '提灯を飛びこえ、先で6つに分かれて大きな数字で火をつける' },
   uki: { name: '浮き星', kind: 'prep', range: 130, price: 26, color: '#ff9fd0', desc: '飛んだ先に、小さな提灯を吊るす' },
   gin: { name: '銀星', kind: 'prep', range: 240, num: 5, price: 24, color: '#dfe9ff', desc: '通り道の提灯の数字を増やす' },
   kin: { name: '金星', kind: 'prep', range: 200, price: 34, color: '#ffc21a', desc: '最初に当たった提灯の倍率を1つ上げる' },
@@ -40,4 +40,5 @@ export const STAR_IDS = Object.keys(STARS);
 export const CORE_IDS = Object.keys(CORES);
 
 // 玉の設計：{ size, slots: [星の id か null], core }
-export const emptyShell = (size = 0) => ({ size, slots: Array(SIZES[size].slots).fill(null), core: 'none' });
+// own は手に入れた大きさ、size は今の大きさ（小さい方へは、いつでも替えられる）
+export const emptyShell = (size = 0) => ({ own: size, size, slots: Array(SIZES[size].slots).fill(null), core: 'none' });

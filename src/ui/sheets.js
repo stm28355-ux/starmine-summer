@@ -36,12 +36,13 @@ function pic(cv) {
 }
 const row = (p, n, t, sub = '') => `<li><canvas data-pic="${p}"></canvas><div><b>${n}</b><p>${t}</p>${sub ? `<small>${sub}</small>` : ''}</div></li>`;
 const BODY = {
-  how: () => `<ol class="koma"><li><canvas data-pic="aim"></canvas><div><b>空を押して、点火</b><p>線の先の、輪がついた提灯に火がつく</p></div></li><li><canvas data-pic="sum"></canvas><div><b>火は糸を走り、合わさると足される</b><p>提灯の ＋ と × もかかる。長く走るほど大きくなる</p></div></li><li><canvas data-pic="wake"></canvas><div><b>数字が届くと、目をさます</b><p>桃色の点線の提灯から届く。1晩に玉は3つ</p></div></li><li><canvas data-pic="tama"></canvas><div><b>詰めた向きへ、星が飛ぶ</b><p>もらった星は、玉づくりで玉に詰める</p></div></li></ol>
+  how: () => `<ol class="koma"><li><canvas data-pic="aim"></canvas><div><b>空を押して、点火</b><p>線の先の、輪がついた提灯に火がつく</p></div></li><li><canvas data-pic="sum"></canvas><div><b>火は糸を走り、合わさると足される</b><p>提灯の ＋ と × もかかる。火の道が長いほど、大きくなる。咲いた後に届いた火は消える</p></div></li><li><canvas data-pic="wake"></canvas><div><b>数字が届くと、目をさます</b><p>桃色の点線の提灯から届く。1晩に玉は3つ</p></div></li><li><canvas data-pic="tama"></canvas><div><b>詰めた向きへ、星が飛ぶ</b><p>もらった星は、玉づくりで玉に詰める</p></div></li></ol>
     <ul class="keys"><li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 玉を選ぶ</li><li><kbd>ホイール</kbd><kbd>←</kbd><kbd>→</kbd> 玉を回す</li><li><kbd>スペース</kbd> 点火。火が走る間は早送り</li><li><kbd>右クリック</kbd> 狙いを外す</li></ul>`,
   lanterns: () => `<ul class="list">${Object.entries(LANTERNS).map(([k, l]) => row(`l-${k}`, l.name, l.desc)).join('')}</ul><p class="digits">数字の色は、けたの数：${[4, 40, 400, 4000, 40000, 400000, 4000000].map((v) => `<b style="color:${digitColor(v)}">${big(v)}</b>`).join('')}</p>`,
   stars: () => `<h3>まるい星は、火をつける</h3><ul class="list">${STAR_IDS.filter((k) => STARS[k].kind === 'light').map((k) => row(`s-${k}`, STARS[k].name, STARS[k].desc)).join('')}</ul><h3>六角の星は、空を作り替える。火はつけない</h3><ul class="list">${STAR_IDS.filter((k) => STARS[k].kind === 'prep').map((k) => row(`s-${k}`, STARS[k].name, STARS[k].desc)).join('')}</ul><h3>芯は、玉の真ん中に1つ</h3><ul class="list">${CORE_IDS.filter((k) => k !== 'none').map((k) => row(`c-${k}`, CORES[k].name, CORES[k].desc)).join('')}</ul>`,
-  beasts: () => `<ul class="list beasts">${IDS.map((k) => { const a = app.s.awake[k], c = CREATURES[k]; return row(`b-${k}`, c.name, c.quirk, a ? `起こした ${a.times} 回・一番少ない玉 ${a.shots}・最大 ${big(a.big)}` : G.opened(app.s, k) ? 'まだ眠っている' : `あと${G.remaining(app.s, k)}匹で会える`); }).join('')}</ul>`,
+  beasts: () => `<p class="digits">判は、一番大きい数字で決まる。起こすと <b>銅</b>眠りの10倍で <b>銀</b>100倍で <b>金</b></p><ul class="list beasts">${IDS.map((k) => { const a = app.s.awake[k], c = CREATURES[k]; return row(`b-${k}`, c.name, c.quirk, a ? `${['', '銅', '銀', '金'][a.rank ?? 1]}の判・起こした ${a.times} 回・最大 ${big(a.big)}` : G.opened(app.s, k) ? 'まだ眠っている' : `あと${G.remaining(app.s, k)}匹で会える`); }).join('')}</ul>${records()}`,
 };
+function records() { const r = app.rec, s = app.s; return `<ul class="rec"><li><span>花火を上げた晩</span><b>${big(s.nights)}</b></li><li><span>ともした提灯</span><b>${big(r.counts.lit ?? 0)}</b></li><li><span>一番大きい数字</span><b style="color:${digitColor(s.big)}">${big(s.big)}</b></li><li><span>金の判</span><b>${Object.values(s.awake).filter((a) => a.rank === 3).length} / ${IDS.length}</b></li><li><span>遊んだ時間</span><b>${time(r.playSec)}</b></li></ul>`; }
 export function openHelp(first = 'how') {
   if (first === 'end') { ending(); return; }
   openDialog({ title: '花火帳', kind: 'book', body: (el) => {
@@ -51,8 +52,7 @@ export function openHelp(first = 'how') {
   } });
 }
 function ending() {
-  const r = app.rec, s = app.s;
-  openDialog({ title: '空じゅうが目をさました', kind: 'end', body: `<p class="lead">天の龍がのぼり、夏の空はにぎやかになった。</p><ul class="rec"><li><span>花火を上げた晩</span><b>${big(s.nights)}</b></li><li><span>ともした提灯</span><b>${big(r.counts.lit ?? 0)}</b></li><li><span>一番大きい数字</span><b style="color:${digitColor(s.big)}">${big(s.big)}</b></li><li><span>1発で起こした生き物</span><b>${Object.values(s.awake).filter((a) => a.shots === 1).length} / ${IDS.length}</b></li><li><span>遊んだ時間</span><b>${time(r.playSec)}</b></li></ul><p>千里眼をもらった。これからは、狙うときに届く数が分かる。<br>1発で起こすと、木札に金の判がつく。</p>`, buttons: [{ label: '夏の空へもどる', main: true }] });
+  openDialog({ title: '空じゅうが目をさました', kind: 'end', body: `<p class="lead">天の龍がのぼり、夏の空はにぎやかになった。</p>${records()}<p>千里眼をもらった。これからは、狙うときに届く数が分かる。<br>一番の数字が眠りの10倍で銀、100倍で金の判がつく。</p>`, buttons: [{ label: '夏の空へもどる', main: true }] });
 }
 export function openSettings(kind) {
   if (kind === 'leave') { openDialog({ title: 'この晩を終える？', kind: 'ask', body: '<p>残した玉は使わずに、祝儀を数えて帰る。</p>', buttons: [{ label: '続ける' }, { label: '終える', main: true, close: false, onClick: leaveNight }] }); return; }
@@ -69,7 +69,7 @@ export function openSettings(kind) {
     el.addEventListener('click', (e) => {
       const sp = e.target.closest('[data-speed]'); if (sp) { st.speed = +sp.dataset.speed; set(); el.querySelectorAll('[data-speed]').forEach((b) => b.classList.toggle('on', b === sp)); return; }
       const b = e.target.closest('[data-do]'); if (!b) return; const k = b.dataset.do;
-      if (k === 'out') { io.value = exportText(app.s); io.select(); } else if (k === 'in') { try { app.s = importText(io.value); persist(); closeDialog('import'); go(app.s.night ? 'night' : 'map'); } catch { io.value = ''; io.placeholder = 'この文字列は読み込めない'; } } else if (k === 'log') exportPlaylog(); else if (k === 'reset') { if (performance.now() - armed > 3000) { armed = performance.now(); b.textContent = 'もう一度押すと消える'; return; } wipe(); app.s = G.newGame(); app.rec = { counts: {}, max: {}, playSec: 0, laps: [] }; saveRecords(app.rec); persist(); closeDialog('reset'); app.place = 2; go('title'); renderHang(); }
+      if (k === 'out') { io.value = exportText(app.s); io.select(); } else if (k === 'in') { try { const next = importText(io.value); if (app.s.nights && b.dataset.sure !== io.value) { b.dataset.sure = io.value; b.textContent = 'もう一度押すと替わる'; return; } app.s = next; persist(); closeDialog('import'); go(app.s.night ? 'night' : 'map'); } catch { io.value = ''; io.placeholder = 'この文字列は読み込めない'; } } else if (k === 'log') exportPlaylog(); else if (k === 'reset') { if (performance.now() - armed > 3000) { armed = performance.now(); b.textContent = 'もう一度押すと消える'; return; } wipe(); app.s = G.newGame(); app.rec = { counts: {}, max: {}, playSec: 0, laps: [] }; saveRecords(app.rec); persist(); closeDialog('reset'); app.place = 2; go('title'); renderHang(); }
     });
   } });
 }

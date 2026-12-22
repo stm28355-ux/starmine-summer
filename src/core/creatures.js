@@ -28,7 +28,7 @@ export const CREATURES = {
   kappa: { name: 'かっぱ', place: 3, tier: 2, quirk: '提灯の多くが濡れている。咲くのが遅く、多くの火を集める', range: [300, 6000],
     body: [one(44, 42)], gen: { N: 64, bai: 5, plus: 7, p: [3, 6], holes: 3, nure: 18 }, gift: { core: 'tou' } },
   kitsune: { name: 'きつね', place: 2, tier: 3, quirk: '3本の尾が、1けた・2けた・3けたの数字だけを聞く', fixed: true,
-    body: [one(30, 30, { max: 9, need: 12 }), one(30, 30, { min: 10, max: 99, need: 120 }), one(30, 30, { min: 100, max: 999, need: 1200 })], apart: 300,
+    body: [one(30, 30, { max: 9, need: 8 }), one(30, 30, { min: 10, max: 99, need: 80 }), one(30, 30, { min: 100, max: 999, need: 800 })], apart: 300,
     gen: { N: 70, bai: 6, plus: 8, p: [4, 9], holes: 3 }, gift: { star: 'tsuna', n: 2 } },
   tengu: { name: 'からす天狗', place: 0, tier: 3, quirk: '強い風。火は風下へ遠く、風上へは少ししか走らない', range: [2000, 60000],
     body: [one(50, 48)], wind: 0.5, gen: { N: 68, bai: 6, plus: 8, p: [4, 9], holes: 3 }, gift: { core: 'kaze' } },
@@ -36,7 +36,7 @@ export const CREATURES = {
     body: [one(58, 50)], clouds: 3, drift: 170, gen: { N: 74, bai: 6, plus: 8, p: [4, 9], holes: 1 }, gift: { star: 'yose', n: 2 } },
   shishi: { name: '獅子舞', place: 2, tier: 3, quirk: '1つの玉で起こす。足りなければ、はじめから', range: [2000, 100000], oneShot: true,
     body: [one(60, 46)], gen: { N: 72, bai: 7, plus: 9, p: [4, 9], holes: 3 }, gift: { core: 'omo' } },
-  unagi: { name: 'うみへび', place: 4, tier: 4, quirk: '体が4つ。しっぽから頭へ、順に起こす', range: [300, 60000], order: true,
+  unagi: { name: 'うみへび', place: 4, tier: 4, quirk: '体が4つ。しっぽから頭へ、順に起こす', range: [100, 60000], order: true, ease: 0.6,
     body: [one(34, 28), one(34, 28), one(34, 28), one(40, 34)], apart: 230, gen: { N: 80, bai: 7, plus: 9, p: [8, 20], holes: 2 }, gift: { star: 'tsugi', n: 2 } },
   raiju: { name: '雷獣', place: 2, tier: 4, quirk: '大提灯は、書いてある数がたまるまで咲かない。すき間が広い', range: [3000, 500000],
     body: [one(52, 42)], gen: { N: 66, bai: 6, plus: 8, p: [8, 20], holes: 5, oo: 5, th: 400 }, gift: { core: 'nobi' } },
@@ -46,6 +46,6 @@ export const CREATURES = {
     body: [one(62, 52)], gen: { N: 74, bai: 7, plus: 9, p: [8, 20], holes: 3, naga: 22 }, gift: { sight: 1 } },
   ryu: { name: '天の龍', place: 4, tier: 5, quirk: '体が5つ。頭は、ほかが全部起きてから。玉は2巡打てる', range: [5000, 1000000], head: true, rounds: 2,
     body: [one(38, 32), one(38, 32), one(38, 32), one(38, 32), one(56, 46, { weight: 3 })], apart: 210,
-    gen: { N: 92, bai: 9, plus: 11, p: [10, 30], holes: 1, naga: 6 }, gift: { sight: 1 } },
+    gen: { N: 92, bai: 9, plus: 11, p: [10, 30], holes: 1, naga: 6 }, gift: { sight: 2 } },
 };
 export const IDS = Object.keys(CREATURES);

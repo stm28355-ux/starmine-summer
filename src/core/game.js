@@ -52,17 +52,29 @@ export function buyStar(s, id) {
   if (!canBuyStar(s, id)) return s;
   return { ...s, coins: s.coins - starPrice(s, id), stars: { ...s.stars, [id]: s.stars[id] + 1 }, bought: { ...s.bought, [id]: (s.bought[id] ?? 0) + 1 } };
 }
-export const nextSize = (s, tube) => SIZES[s.shells[tube].size + 1] ?? null;
+export const ownSize = (sh) => sh.own ?? sh.size;
+export const nextSize = (s, tube) => SIZES[ownSize(s.shells[tube]) + 1] ?? null;
 export function buySize(s, tube) {
   const z = nextSize(s, tube);
   if (!z || s.night || s.coins < z.price) return s;
+  const own = ownSize(s.shells[tube]) + 1;
+  return setSize({ ...withShell(s, tube, { ...s.shells[tube], own }), coins: s.coins - z.price }, tube, own);
+}
+// 手に入れた大きさまでなら、いつでも替えられる（小さい数字がほしい相手がいる）。前にその大きさで詰めた形があれば、残っている星で戻す
+export function setSize(s, tube, size) {
   const sh = s.shells[tube];
-  return { ...withShell(s, tube, { ...sh, size: sh.size + 1, slots: [...sh.slots, ...Array(z.slots - sh.slots.length).fill(null)] }), coins: s.coins - z.price };
+  if (s.night || size === sh.size || size < 0 || size > ownSize(sh)) return s;
+  const n = SIZES[size].slots, was = sh.memo?.[size], memo = { ...sh.memo, [sh.size]: sh.slots };
+  const want = was ?? Array.from({ length: n }, (_, i) => sh.slots[i] ?? null);
+  let o = withShell(s, tube, { ...sh, size, memo, slots: Array(n).fill(null) });
+  want.forEach((star, i) => { if (star && freeStars(o, star) > 0) o = withShell(o, tube, { ...o.shells[tube], slots: o.shells[tube].slots.map((x, k) => (k === i ? star : x)) }); });
+  return o;
 }
 
 // ---- 晩 ----
+export const hasShell = (s) => s.shells.some((sh) => sh.slots.some(Boolean));
 export function startNight(s, id) {
-  if (s.night || !opened(s, id)) return s;
+  if (s.night || !opened(s, id) || !hasShell(s)) return s;
   const n = s.tried[id] ?? 0;
   return { ...s, fresh: null, nights: s.nights + 1, tried: { ...s.tried, [id]: n + 1 }, night: { id, n, sky: makeSky(id, n), used: [false, false, false], round: 0, shots: [], coins: 0, lit: 0, best: 0 } };
 }
@@ -82,13 +94,17 @@ export function shoot(s, tube, aim, opt = {}) {
   return { s: { ...s, night, big: Math.max(s.big, r.best) }, r };
 }
 
+// 判：一番大きい数字が、その晩の眠りの何倍になったか（1 銅＝起こした・2 銀＝10倍・3 金＝100倍）
+export const nightNeed = (n) => Math.max(...n.sky.goals.map((g) => g.need));
+export const rankOf = (best, need) => (best >= need * 100 ? 3 : best >= need * 10 ? 2 : 1);
+export const digits = (v) => Math.max(0, String(Math.floor(v)).length);
 // 祝儀の内わけ
 export function tally(s) {
   const n = s.night, c = CREATURES[n.id], k = c.tier + 1, won = done(n.sky);
-  const left = won ? n.used.filter((u, t) => !u && s.shells[t].slots.some(Boolean)).length : 0;
-  return { won, first: won && !s.awake[n.id], lit: Math.round(n.lit * 0.35 * (1 + c.tier * 0.6)), bell: n.coins, wake: won ? 30 * k : 0, left: left * 15 * k, leftN: left };
+  const d = n.best ? digits(n.best) : 0;
+  return { won, first: won && !s.awake[n.id], rank: won ? rankOf(n.best, nightNeed(n)) : 0, lit: Math.round(n.lit * 0.35 * (1 + c.tier * 0.6)), bell: n.coins, wake: won ? 30 * k : 0, see: won ? 0 : 10 * k, big: d * 4 * k, digits: d };
 }
-export const tallySum = (t) => t.lit + t.bell + t.wake + t.left;
+export const tallySum = (t) => t.lit + t.bell + t.wake + t.see + t.big;
 
 export function endNight(s) {
   if (!s.night) return s;
@@ -97,13 +113,13 @@ export function endNight(s) {
   if (t.won) {
     const old = s.awake[n.id];
     const shots = n.shots.length;
-    o.awake = { ...s.awake, [n.id]: { times: (old?.times ?? 0) + 1, shots: Math.min(old?.shots ?? 99, shots), big: Math.max(old?.big ?? 0, n.best) } };
+    o.awake = { ...s.awake, [n.id]: { times: (old?.times ?? 0) + 1, shots: Math.min(old?.shots ?? 99, shots), big: Math.max(old?.big ?? 0, n.best), rank: Math.max(old?.rank ?? 1, t.rank) } };
     if (!old) {
       const g = c.gift;
       o.fresh = g.star ?? g.core ?? null;
       if (g.star) o.stars = { ...o.stars, [g.star]: (o.stars[g.star] ?? 0) + g.n };
       if (g.core) o.cores = [...o.cores, g.core];
-      if (g.sight) o.sight = o.sight + g.sight;
+      if (g.sight) o.sight = Math.max(o.sight, g.sight); // くま 1（何けたか）・龍 2（数そのもの）
     }
   }
   return o;
@@ -112,19 +128,36 @@ export const allAwake = (s) => IDS.every((id) => s.awake[id]);
 export const cleared = (s) => !!s.awake.ryu;
 
 // 今やること
+const ODD = ['shika', 'kitsune']; // 道が長いほどよい、とは言えない相手
+export const aimTask = (id) => (ODD.includes(id) ? '空を押して、咲かせる所を決めよう' : '火の道が長くなる所を押そう');
 export function nextTask(s) {
   const n = s.night;
   if (n) {
     if (nightOver(s)) return done(n.sky) ? '目をさました！' : '夜が明けた';
-    return '空を押して、咲かせる所を決めよう';
+    return aimTask(n.id);
   }
   if (!s.awake.neko) return 'ねむり猫を花火で起こそう';
   if (s.fresh) return `玉づくりで、教わった${(STARS[s.fresh] ?? CORES[s.fresh]).name}を詰めよう`;
   const free = Object.keys(s.stars).some((id) => freeStars(s, id) > 0) && s.shells.some((sh) => sh.slots.some((x) => !x));
+  if (!hasShell(s)) return '玉づくりで、玉に星を詰めよう';
   if (free) return '玉づくりで、新しい星を玉に詰めよう';
   if (!cleared(s) && opened(s, 'ryu')) return '沖の空で、天の龍が待っている';
   const open = IDS.filter((id) => opened(s, id) && !s.awake[id]).length;
   if (open) return `眠っている生き物を選ぼう。会えるのは ${open} 匹`;
-  return cleared(s) ? '好きな空で、大きな花火を' : '起こした生き物にもう一度会って、玉を育てよう';
+  return cleared(s) ? '空を作り替えてから打ち、金の判をもらおう' : '起こした生き物にもう一度会って、玉を育てよう';
+}
+// 保存の中身が、今の決まりで読める形かを見る。読めれば足りない欄を補って返し、だめなら null
+export function checkSave(o) {
+  try {
+    const num = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    if (o?.v !== SAVE_VERSION || !num(o.coins) || !num(o.nights) || !Array.isArray(o.cores) || !Array.isArray(o.shells) || o.shells.length !== 3) return null;
+    if (!Object.entries(o.stars).every(([k, n]) => STARS[k] && num(n)) || !o.cores.every((c) => CORES[c]) || !Object.keys(o.awake).every((id) => CREATURES[id])) return null;
+    if (!o.shells.every((sh) => SIZES[sh.size] && CORES[sh.core] && Array.isArray(sh.slots) && sh.slots.length === SIZES[sh.size].slots && sh.slots.every((x) => x === null || STARS[x]))) return null;
+    const s = { ...newGame(), ...o, shells: o.shells.map((sh) => ({ ...sh, own: Math.min(SIZES.length - 1, Math.max(sh.size, sh.own ?? 0)) })) };
+    if (Object.keys(STARS).some((id) => freeStars(s, id) < 0)) return null;
+    const n = s.night;
+    if (n && !(CREATURES[n.id] && num(n.n) && n.used?.length === 3 && Array.isArray(n.shots) && n.sky?.lanterns?.every((l) => num(l.x) && num(l.y)) && n.sky.goals.length === makeSky(n.id, n.n).goals.length)) s.night = null;
+    return s;
+  } catch { return null; }
 }
 export { CORES };
