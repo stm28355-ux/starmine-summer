@@ -15,7 +15,8 @@ const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? proces
 const PER = Number(arg('--per', 14));
 // 会える頃の、ふつうの人の手持ち（空を作り替える星は使わない）
 export const refShell = (tier) => { const size = [0, 0, 1, 2, 3, 3][tier]; const n = SIZES[size].slots; return { size, core: 'none', slots: Array.from({ length: n }, (_, i) => (i % 2 && tier > 0 ? 'kamuro' : 'kiku')) }; };
-export const refTrio = (tier) => { const a = refShell(tier); return [a, a, a]; };
+// きつねは1けたの数も聞くので、数字の増えない1種類の玉（菊だけ）で会う
+export const refTrio = (tier, id) => { const a = refShell(tier), b = id === 'kitsune' ? { ...a, slots: a.slots.map(() => 'kiku') } : a; return [b, b, b]; };
 const WIN = [0.92, 0.6, 0.5, 0.42, 0.38, 0.4];
 const SOME = ['shika', 'kitsune', 'kingyo', 'unagi'];
 const LOOK = 30, looker = (id) => (r) => (sky, sh) => (SOME.includes(id) ? someAim(sky, sh, r, 6) : routeAim(sky, sh, r, LOOK));
@@ -48,7 +49,7 @@ function pickFor(r, n = 20) {
 if (arg('--id', null)) {
   const id = arg('--id');
   const c = CREATURES[id];
-  const trio = refTrio(c.tier);
+  const trio = refTrio(c.tier, id);
   const out = [];
   const lim = Date.now() + 45000;
   for (let seed = 1; out.length < PER && seed < 400 && Date.now() < lim; seed++) {

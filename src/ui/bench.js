@@ -1,7 +1,7 @@
 // 玉づくり：川の手前に作業台がせり上がる。上に残った空で試し打ちができる。
 // 星を手に持って区画を押す（なぞると続けて詰まる）。右クリックか、手ぶらで押すと外れる。
 import * as G from '../core/game.js';
-import { STARS, STAR_IDS, CORES, CORE_IDS, SIZES } from '../core/stars.js';
+import { STARS, STAR_IDS, CORES, CORE_IDS, SIZES, iroOf, kindsOf } from '../core/stars.js';
 import { CREATURES, IDS } from '../core/creatures.js';
 import { mk } from '../core/sky.js';
 import { drawShell, drawStar, drawCore, slotPos, slotR, big } from './art.js';
@@ -31,7 +31,7 @@ function render() {
   const s = app.s, el = $('bench');
   el.querySelector('.tamas').innerHTML = s.shells.map((sh, i) => {
     const z = SIZES[sh.size], nx = G.nextSize(s, i);
-    return `<div class="tamaBox ${i === sel ? 'on' : ''}" data-tama="${i}"><canvas data-shell="${i}"></canvas><div class="side"><h3>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:-1" ${sh.size ? '' : 'disabled'} aria-label="小さい玉に替える">◀</button>` : ''}<span>${z.name}</span>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:1" ${sh.size < G.ownSize(sh) ? '' : 'disabled'} aria-label="大きい玉に替える">▶</button>` : ''}</h3><p>星の数字 <b>×${z.power}</b><br>芯 <b>${CORES[sh.core].name}</b></p>
+    return `<div class="tamaBox ${i === sel ? 'on' : ''}" data-tama="${i}"><canvas data-shell="${i}"></canvas><div class="side"><h3>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:-1" ${sh.size ? '' : 'disabled'} aria-label="小さい玉に替える">◀</button>` : ''}<span>${z.name}</span>${G.ownSize(sh) ? `<button class="sz" data-b="sz:${i}:1" ${sh.size < G.ownSize(sh) ? '' : 'disabled'} aria-label="大きい玉に替える">▶</button>` : ''}</h3><p>数字 <b>×${z.power}</b>　彩り <b class="iro k${Math.min(3, kindsOf(sh))}">×${iroOf(sh).toFixed(1)}</b><br>芯 <b>${CORES[sh.core].name}</b></p>
       ${nx ? `<button class="kifuda up" data-b="size:${i}" ${s.coins >= nx.price ? '' : 'disabled'}><b>${nx.name}へ</b><small>区画${nx.slots} 数字×${nx.power}</small><em>−${big(nx.price)}</em></button>` : '<p class="max">一番大きい玉</p>'}
       <div class="row"><button class="kifuda" data-b="fill:${i}" ${hand && STARS[hand] ? '' : 'disabled'}>埋める</button><button class="kifuda" data-b="clear:${i}" ${sh.slots.some(Boolean) ? '' : 'disabled'}>空にする</button></div></div></div>`;
   }).join('') + `<button class="han big" data-b="test">試し打ち</button><button class="kifuda three" data-b="test3">3つ続けて</button><button class="kifuda back" data-act="back">絵巻へ戻る</button>`;
@@ -45,7 +45,7 @@ function render() {
 function say(id) {
   const k = id ?? hand, p = $('bench').querySelector('.say'); if (!p) return;
   const st = STARS[k], co = CORES[k];
-  p.innerHTML = msg && !id ? msg : st ? `<b>${st.name}</b>${st.desc}${st.num ? `。数字 ${st.num}` : ''}` : co ? `<b>${co.name}</b>${co.desc}` : '星を押して手に持ち、玉の区画へ。詰めた向きに飛ぶ。右クリックで外れる'; p.classList.toggle('hand', !!hand && !id);
+  p.innerHTML = msg && !id ? msg : st ? `<b>${st.name}</b>${st.desc}${st.num ? `。数字 ${st.num}` : ''}` : co ? `<b>${co.name}</b>${co.desc}` : '星を手に持ち、玉の区画へ。違う火の星を2種類、3種類と混ぜると、彩りで数字が増える'; p.classList.toggle('hand', !!hand && !id);
 }
 function paint() {
   const el = $('bench'), dpr = Math.min(2, devicePixelRatio || 1);
@@ -75,7 +75,7 @@ root.addEventListener('contextmenu', (e) => e.preventDefault());
 root.addEventListener('pointerdown', (e) => {
   const cv = e.target.closest('canvas[data-shell]'); if (!cv) { if (e.button === 2 && hand) { hand = null; render(); } return; }
   const i = +cv.dataset.shell, at = where(cv, e), sw = sel !== i; sel = i;
-  painting = { i, mode: e.button === 2 || !hand ? 'off' : 'on', last: at }; if (!(sw && !hand && at === -1)) touch(i, at, e.button === 2 ? 'off' : 'on'); render();
+  painting = { i, mode: e.button === 2 || !hand ? 'off' : 'on', last: at }; if (!(sw && !hand)) touch(i, at, e.button === 2 ? 'off' : 'on'); render();
 });
 root.addEventListener('pointermove', (e) => {
   const cv = e.target.closest('canvas[data-shell]');

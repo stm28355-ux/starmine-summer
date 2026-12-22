@@ -112,6 +112,7 @@ body.showing #barge { opacity: .5; transition: opacity .3s; }
 
 #turn { display: none; position: absolute; left: 0; right: 0; top: 34%; text-align: center; color: #ffe6c4; font-size: 14px; }
 /* 大きい画面では、札と巻紙も一緒に大きくする */
+#result .times { margin: 2px 0 8px; font-size: 15px; } #result .times b { font-size: 22px; color: #a02a22; margin: 0 12px 0 6px; } .need small { display: block; font-size: 13px; font-weight: 500; }
 #result h2 .stamp { animation: slam .32s .4s cubic-bezier(.3, 0, .6, 1) both; } @keyframes slam { from { transform: scale(3.4) rotate(-24deg); opacity: 0; } 70% { transform: scale(.9) rotate(-8deg); opacity: 1; } to { transform: scale(1) rotate(-8deg); opacity: 1; } }
 #result h2 .stamp, .han3 .stamp { position: static; display: inline-grid; margin: 0 0 0 10px; vertical-align: 4px; width: 30px; height: 30px; font-size: 16px; letter-spacing: 0; } .han3 { display: flex; align-items: center; gap: 9px; font-size: 14px; } .han3 .stamp { margin: 0; flex: none; }
 .side h3 { display: flex; align-items: center; gap: 6px; } .sz { width: 32px; height: 32px; background: #6b3b26; color: #fff3dc; border: 1.5px solid var(--ink); font-size: 12px; } .sz:disabled { opacity: .35; }

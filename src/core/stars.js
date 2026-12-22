@@ -7,14 +7,14 @@ export const STARS = {
   kamuro: { name: '冠星', kind: 'light', range: 210, num: 7, price: 26, color: '#fff0c4', desc: '通り道の提灯ぜんぶに火をつける' },
   botan: { name: '牡丹星', kind: 'light', range: 90, num: 4, price: 22, color: '#ff4f79', desc: '遠くへは飛ばない。近くの提灯に数字が集まる' },
   yanagi: { name: '柳星', kind: 'light', range: 70, fall: 270, num: 3, price: 28, color: '#5fd38a', desc: '少し飛んでから真下へ落ち、下の提灯ぜんぶに火をつける' },
-  hachi: { name: '蜂星', kind: 'light', range: 130, num: 3, hops: 4, hop: 120, price: 30, color: '#ffe14a', desc: '火をつけたら、次の提灯へ4回とび移る' },
-  senrin: { name: '千輪星', kind: 'light', range: 150, num: 9, child: 6, childRange: 75, price: 30, color: '#c58bff', desc: '提灯を飛びこえ、先で6つに分かれて大きな数字で火をつける' },
+  hachi: { name: '蜂星', kind: 'light', range: 130, num: 4, hops: 4, hop: 120, price: 30, color: '#ffe14a', desc: '火をつけたら、次の提灯へ4回とび移る' },
+  senrin: { name: '千輪星', kind: 'light', range: 150, num: 5, child: 6, childRange: 75, price: 30, color: '#c58bff', desc: '提灯を飛びこえ、先で6つに分かれて火をつける' },
   uki: { name: '浮き星', kind: 'prep', range: 130, price: 26, color: '#ff9fd0', desc: '飛んだ先に、小さな提灯を吊るす' },
   gin: { name: '銀星', kind: 'prep', range: 240, num: 5, price: 24, color: '#dfe9ff', desc: '通り道の提灯の数字を増やす' },
   kin: { name: '金星', kind: 'prep', range: 200, price: 34, color: '#ffc21a', desc: '最初に当たった提灯の倍率を1つ上げる' },
-  yose: { name: '寄せ星', kind: 'prep', range: 140, reach: 140, pull: 0.45, price: 34, color: '#63e0c8', desc: '飛んだ先へ、まわりの提灯を引き寄せる' },
+  yose: { name: '寄せ星', kind: 'prep', range: 140, reach: 140, pull: 0.45, num: 3, price: 34, color: '#63e0c8', desc: '飛んだ先へ、まわりの提灯を引き寄せ、数字も増やす' },
   tsuna: { name: '綱星', kind: 'prep', range: 330, price: 28, color: '#8fb7ff', desc: '通り道の提灯を順に綱でつなぐ。遠くても火が走る' },
-  tsugi: { name: '継ぎ星', kind: 'prep', range: 140, reach: 115, price: 34, color: '#9be86b', desc: '飛んだ先で、咲き終わった提灯を吊るし直す' },
+  tsugi: { name: '継ぎ星', kind: 'prep', range: 140, reach: 240, num: 16, price: 34, color: '#9be86b', desc: '飛んだ先で、咲き終わった提灯を吊るし直し、数字も増やす' },
 };
 
 export const CORES = {
@@ -35,6 +35,11 @@ export const SIZES = [
   { name: '尺玉', slots: 12, power: 10, price: 800 },
   { name: '三尺玉', slots: 16, power: 30, price: 2000 },
 ];
+
+// 彩り：1つの玉に、違う火の星を何種類混ぜたか。3種類までで、星の数字が増える
+export const IRO = [1, 1, 1.3, 1.6];
+export const kindsOf = (shell) => new Set(shell.slots.filter((x) => x && STARS[x].kind === 'light')).size;
+export const iroOf = (shell) => IRO[Math.min(3, kindsOf(shell))];
 
 export const STAR_IDS = Object.keys(STARS);
 export const CORE_IDS = Object.keys(CORES);

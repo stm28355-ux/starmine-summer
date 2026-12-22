@@ -1,6 +1,6 @@
 // 空の決まり（純粋な関数）。乱数は使わない。同じ空・同じ玉・同じ狙いなら、いつも同じ結果になる。
 // 提灯に火がつくと、FUSE 秒のあいだに届いた数字を全部足し、印（＋・×）をかけて、届く所の提灯と生き物へ同じ数字を送る。
-import { STARS, SIZES } from './stars.js';
+import { STARS, SIZES, iroOf } from './stars.js';
 
 export const W = 1100;
 export const H = 470;
@@ -172,10 +172,10 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
   const ls = sky.lanterns, goals = sky.goals, clouds = sky.clouds ?? [];
   const power = SIZES[shell.size].power;
   const mult = shell.core === 'omo' ? 2.5 : shell.core === 'nobi' ? 0.5 : 1;
-  const env = envOf(sky, shell, aim);
-  const numOf = (id) => Math.max(1, Math.round(STARS[id].num * power * mult));
+  const env = envOf(sky, shell, aim), iro = iroOf(shell);
+  const numOf = (id) => Math.max(1, Math.round(STARS[id].num * power * mult * iro));
   const ev = log ? [] : null;
-  const shotGot = goals.map(() => 0), given = goals.map(() => 0);
+  const shotGot = goals.map(() => 0), given = goals.map(() => 0), came = goals.map(() => 0); // came：聞こえたかどうかに関わらず、届いた火の数
   let litN = 0, best = 0, coins = 0, end = 0;
 
   // 出来事の列（時刻の順）：[時刻, 種類, a, b, 値]
@@ -227,6 +227,7 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
       });
     } else if (kind === GOAL) {
       const g = goals[a];
+      came[a]++;
       if (g.awake || g.scared) continue;
       let ok = true;
       if (g.min && v < g.min) ok = false;
@@ -267,8 +268,8 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
     if (p.id === 'kiku' || p.id === 'botan' || p.id === 'kamuro' || p.id === 'yanagi') for (const h of p.hits) push([at(h.t), HITL, h.j, 0, vf(h.t)]);
     else if (p.id === 'hachi') { if (p.hits[0]) hop(at(p.hits[0].t), p.hits[0].j, st.hops, vf(p.hits[0].t)); } else if (p.id === 'gin') for (const h of p.hits) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.add += v; if (l.k === 'maru' || l.k === 'ha') l.k = 'plus'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul, k: l.k }); }, 0, 0]);
     else if (p.id === 'kin') { const h = p.hits[0]; if (h) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.mul += 1; if (l.k === 'maru' || l.k === 'plus' || l.k === 'ha') l.k = 'bai'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul, k: l.k }); }, 0, 0]); } else if (p.id === 'tsuna') { if (p.hits.length > 1) push([at(p.hits[p.hits.length - 1].t), FX, (tt) => { for (let i = 1; i < p.hits.length; i++) sky.ropes.push([p.hits[i - 1].j, p.hits[i].j]); ev?.push({ t: tt, e: 'rope', js: p.hits.map((h) => h.j) }); }, 0, 0]); } else if (p.id === 'uki') push([at(p.len), FX, (tt) => { const [x, y] = free(p.x1, p.y1); ls.push({ ...mk(x, y, 'ko'), sum: 0 }); ev?.push({ t: tt, e: 'hang', j: ls.length - 1, x, y }); }, 0, 0]);
-    else if (p.id === 'yose') push([at(p.len), FX, (tt) => { const mv = []; ls.forEach((l, j) => { if (l.st === 2) return; const d = Math.hypot(l.x - p.x1, l.y - p.y1); if (d > st.reach) return; const k = Math.max(d * (1 - st.pull), Math.min(d, 30)) / (d || 1); l.x = p.x1 + (l.x - p.x1) * k; l.y = p.y1 + (l.y - p.y1) * k; mv.push([j, l.x, l.y]); }); ev?.push({ t: tt, e: 'pull', x: p.x1, y: p.y1, mv }); }, 0, 0]);
-    else if (p.id === 'tsugi') push([at(p.len), FX, (tt) => { const js = []; ls.forEach((l, j) => { if (l.st !== 2 || Math.hypot(l.x - p.x1, l.y - p.y1) > st.reach) return; l.st = 0; l.sum = 0; js.push(j); }); ev?.push({ t: tt, e: 'rehang', x: p.x1, y: p.y1, js }); }, 0, 0]);
+    else if (p.id === 'yose') push([at(p.len), FX, (tt) => { const mv = []; ls.forEach((l, j) => { if (l.st === 2) return; const d = Math.hypot(l.x - p.x1, l.y - p.y1); if (d > st.reach) return; const k = Math.max(d * (1 - st.pull), Math.min(d, 30)) / (d || 1); l.x = p.x1 + (l.x - p.x1) * k; l.y = p.y1 + (l.y - p.y1) * k; l.add += v; if (l.k === 'maru') l.k = 'plus'; mv.push([j, l.x, l.y, l.add, l.k]); }); ev?.push({ t: tt, e: 'pull', x: p.x1, y: p.y1, mv }); }, 0, 0]);
+    else if (p.id === 'tsugi') push([at(p.len), FX, (tt) => { const js = []; ls.forEach((l, j) => { if (l.st !== 2 || Math.hypot(l.x - p.x1, l.y - p.y1) > st.reach) return; l.st = 0; l.sum = 0; l.add += v; if (l.k === 'maru') l.k = 'plus'; js.push([j, l.add, l.k]); }); ev?.push({ t: tt, e: 'rehang', x: p.x1, y: p.y1, js }); }, 0, 0]);
     else if (p.id === 'senrin') push([at(p.len), FX, (tt) => {
       ev?.push({ t: tt, e: 'split', x: p.x1, y: p.y1, n: st.child, r: st.childRange });
       for (const { h, g } of splitOf(sky, p)) {
@@ -310,7 +311,7 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
     if (g.hops) { g.hop = ((g.hop ?? 0) + 1) % g.hops.length; [g.x, g.y] = g.hops[g.hop]; }
   });
   if (sky.drift) sky.clouds = clouds.map((c) => ({ ...c, x: ((c.x + sky.drift + 200) % (W + 400)) - 200 }));
-  return { sky, lit: litN, best, coins, end, given, log: ev };
+  return { sky, lit: litN, best, coins, end, given, came, log: ev };
 }
 
 // 提灯どうしの糸（火が走る道）。画面で見せる用。[{ a, b, both }]（both でなければ a → b だけ）

@@ -102,9 +102,20 @@ export function drawStar(c, id, x, y, r) {
   c.beginPath(); GLYPH[id](c); c.strokeStyle = LINE; c.lineWidth = 1.7; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); c.restore();
 }
 export const CORE_LOOK = { none: ['', '#4a3c50', '#cbb8a4'], tou: ['遠', '#4f94dc', '#fff'], omo: ['重', '#8a3f5c', '#fff'], oi: ['追', '#e2703f', '#fff'], kaze: ['風', '#3fa88a', '#fff'], nobi: ['伸', '#7a62c8', '#fff'], nokori: ['残', '#c89a2c', '#fff'] };
+// 芯の印：字を読まなくても働きが分かる絵
+function coreMark(c, id, r, col) {
+  const line = (...p) => { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x * r, y * r) : c.moveTo(x * r, y * r))); c.stroke(); }, disc = (x, y, q) => { c.beginPath(); c.arc(x * r, y * r, q * r, 0, 7); c.fill(); }, ring = (x, y, q, a = 0, b = 7) => { c.beginPath(); c.arc(x * r, y * r, q * r, a, b); c.stroke(); };
+  c.strokeStyle = c.fillStyle = col; c.lineWidth = Math.max(1.2, r * 0.15); c.lineCap = c.lineJoin = 'round';
+  if (id === 'tou') { line([-0.5, 0.5], [0.45, -0.45]); line([0, -0.5], [0.5, -0.5], [0.5, 0]); disc(-0.48, 0.48, 0.15); } // 遠くへ飛ぶ矢
+  else if (id === 'omo') { [0.38, 0.02, -0.34].forEach((y, i) => { c.beginPath(); c.ellipse(0, y * r, (0.56 - i * 0.12) * r, 0.17 * r, 0, 0, 7); c.fill(); }); } // 重なった餅
+  else if (id === 'oi') { disc(-0.46, 0.34, 0.17); ring(0, 0.24, 0.42, Math.PI * 1.08, Math.PI * 1.86); line([0.12, -0.14], [0.42, 0.12], [0.5, -0.26]); ring(0.46, 0.44, 0.14); } // 途切れた所から、次の提灯へ飛び移る
+  else if (id === 'kaze') [[-0.3, 0.3], [0.04, 0.5], [0.38, 0.2]].forEach(([y, x], i) => { line([-0.56, y], [x, y]); if (i < 2) ring(x, y - 0.13, 0.13, -Math.PI / 2 - 1.2, Math.PI / 2); }); // 風
+  else if (id === 'nobi') { disc(0, 0, 0.17); for (const k of [-1, 1]) { line([k * 0.26, 0], [k * 0.62, 0]); line([k * 0.42, -0.2], [k * 0.62, 0], [k * 0.42, 0.2]); } } // 両側へ伸びる
+  else if (id === 'nokori') { c.beginPath(); c.ellipse(0, 0.04 * r, 0.4 * r, 0.44 * r, 0, 0, 7); c.stroke(); line([-0.18, -0.5], [0.18, -0.5]); line([-0.18, 0.58], [0.18, 0.58]); disc(0, 0.12, 0.17); } // 火種の残る提灯
+}
 export function drawCore(c, id, x, y, r) {
-  const [s, a, b] = CORE_LOOK[id]; c.save(); c.translate(x, y); c.fillStyle = a; c.strokeStyle = LINE; c.lineWidth = r * 0.12; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.stroke();
-  if (id === 'none') { c.setLineDash([r * 0.3, r * 0.25]); c.strokeStyle = 'rgba(255,240,220,.4)'; c.beginPath(); c.arc(0, 0, r * 0.72, 0, 7); c.stroke(); } else { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = r * 0.07; c.beginPath(); c.arc(0, 0, r * 0.8, 0, 7); c.stroke(); c.fillStyle = b; c.font = `800 ${r * 1.15}px ${SERIF}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, 0, r * 0.06); }
+  const [, a, b] = CORE_LOOK[id]; c.save(); c.translate(x, y); c.fillStyle = a; c.strokeStyle = LINE; c.lineWidth = r * 0.12; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.stroke();
+  if (id === 'none') { c.setLineDash([r * 0.3, r * 0.25]); c.strokeStyle = 'rgba(255,240,220,.4)'; c.beginPath(); c.arc(0, 0, r * 0.72, 0, 7); c.stroke(); } else { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = r * 0.07; c.beginPath(); c.arc(0, 0, r * 0.8, 0, 7); c.stroke(); coreMark(c, id, r, b); }
   c.restore();
 }
 // 花火玉の切り口。R は外の半径。区画 i の向き＝空へ飛ぶ向き

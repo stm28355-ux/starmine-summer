@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/core/game.js';
 import { mk, fire, starPaths, litBy, routes, strings, done } from '../src/core/sky.js';
-import { emptyShell, SIZES } from '../src/core/stars.js';
+import { emptyShell, SIZES, iroOf } from '../src/core/stars.js';
 import { makeSky } from '../src/core/gen.js';
 import { CREATURES, IDS } from '../src/core/creatures.js';
 import { playThrough } from '../src/core/player.js';
@@ -122,4 +122,20 @@ test('保存の中身を確かめる：正しい物は通り、欠けた物・�
 test('師匠は、仕込みの玉を持つ人には、よければ2発を見せる', () => {
   const run = (it) => { let q; do q = it.next(); while (!q.done); return q.value; }; const s = makeSky('kujira', 0), full = (id, size, core = 'none') => ({ size, core, slots: Array(SIZES[size].slots).fill(id) });
   const one = run(masterPlan(s, [full('botan', 3)], rng(1))), two = run(masterPlan(s, [full('kin', 3), full('botan', 3)], rng(1))); assert.equal(one.shots.length, 1); assert.ok(two.v >= one.v);
+});
+test('彩り：違う火の星を混ぜるほど、つく火の数字が大きい。作り替える星は数えない', () => {
+  const v = (l) => fire(sky([mk(200, 200)]), shell(l), UP).best; assert.deepEqual([['kiku'], ['kiku', 'gin'], ['kiku', null, 'kamuro'], ['kiku', null, 'kamuro', 'botan'], ['kiku', 'kamuro', 'botan', 'yanagi']].map((l) => iroOf(shell(l))), [1, 1, 1.3, 1.6, 1.6]);
+  const big = (l) => fire(sky([mk(200, 200)]), shell(l, 'none', 2), UP).best; assert.ok(big(['kiku', null, null, 'kamuro']) > big(['kiku'])); assert.ok(v(['kiku']) > 0);
+});
+test('祝儀：打たずに帰った晩は0。はじめて銀・金を取った晩だけ、ごほうびが付く', () => {
+  const s = G.startNight(G.newGame(), 'neko'); assert.equal(G.tallySum(G.tally(s)), 0);
+  const win = (b, k) => { const n = G.startNight(b, 'neko'); return { ...n, night: { ...n.night, best: G.nightNeed(n.night) * k, sky: { ...n.night.sky, goals: n.night.sky.goals.map((g) => ({ ...g, awake: true })) } } }; };
+  const a = win(G.newGame(), 100), t = G.tally(a); assert.ok(t.silver > 0 && t.gold > t.silver); const u = G.tally(win(G.endNight(a), 1000)); assert.equal(u.silver + u.gold, 0); const c = G.tally(win(G.endNight(win(G.newGame(), 10)), 100)); assert.ok(!c.silver && c.gold > 0);
+});
+test('教わった星の知らせは、詰めに行くまで消えない。火の星がない玉だけなら、師匠は何も見せない', () => {
+  const n = G.startNight(G.newGame(), 'neko'), s = G.endNight({ ...n, night: { ...n.night, sky: { ...n.night.sky, goals: n.night.sky.goals.map((g) => ({ ...g, awake: true })) } } }); assert.ok(s.fresh); assert.equal(G.startNight(s, 'neko').fresh, s.fresh);
+  const it = masterPlan(makeSky('neko', 0), [shell(['kin', 'gin'])], rng(1)); let q; do q = it.next(); while (!q.done); assert.equal(q.value, null);
+});
+test('保存：買った数・覚えた詰め方の形がおかしければ、そこだけ空にする', () => {
+  const s = G.newGame(), bad = G.checkSave(JSON.parse(JSON.stringify({ ...s, bought: null, tried: [1], shells: s.shells.map((x) => ({ ...x, memo: { 0: 'x', 9: [], 1: [1] } })) }))); assert.deepEqual([bad.bought, bad.tried, bad.shells[0].memo], [{}, {}, {}]);
 });
