@@ -1,7 +1,7 @@
 // 通しで遊ぶボット（人に近い狙い方）。style：plain＝菊と冠だけ、prep＝空を作り替える玉を1つ持つ
 import * as G from './game.js';
 import { CREATURES, IDS } from './creatures.js';
-import { STARS } from './stars.js';
+import { STARS, CORES } from './stars.js';
 import { rng } from './gen.js';
 import { someAim } from './bot.js';
 import { fire, done } from './sky.js';
@@ -9,6 +9,8 @@ import { fire, done } from './sky.js';
 const LIGHT = ['kamuro', 'kiku'];
 const PREP = ['kin', 'uki', 'tsuna', 'gin'];
 
+// 相手ごとに、人が考える事（単調さを測るため。同じ考え方の相手は同じ名前にする）
+export const ANSWER = { neko: '大きな数を届ける', kame: '大きな数を届ける', kujira: '大きな数を届ける', suzume: '散らばった相手を分ける', usagi: '次の寝床を読む', kaeru: '後に残す提灯を選ぶ', kingyo: '泳いで来る時を読む', shika: '数を抑える', tanuki: '葉っぱを避ける', fukurou: '両はしへ分ける', kappa: '遅い提灯へ集める', kitsune: 'けたを合わせる', tengu: '風上から走らせる', tako: '雲を避ける', shishi: '1発に仕込む', unagi: '順に起こす', raiju: '大提灯をためる', kuma: '上下の道を探す', ryu: '順に起こす' };
 // 玉を組み直す。plain は冠と菊で3つ、prep は1つ目を作り替えの星で埋める
 function build(s, style) {
   for (const t of [0, 1, 2]) s = G.clearShell(s, t);
@@ -71,6 +73,8 @@ export function playThrough(seed, { style = 'plain', max = 140, looks = 20 } = {
       const isPrep = sh.slots.filter((x) => x && STARS[x].kind === 'prep').length > sh.slots.length / 3;
       const main = [2, 1].find((x) => x !== t && G.canFire(s, x));
       const aim = isPrep && main != null ? prepAim(s.night.sky, sh, s.shells[main], r).aim : someAim(s.night.sky, sh, r, looks).aim;
+      const kinds = [...new Set(sh.slots.filter(Boolean))].map((x) => STARS[x].name).sort().join('と');
+      for (const k of [`相手：${ANSWER[id]}`, `玉：${kinds}${sh.core === 'none' ? '' : `・${CORES[sh.core].name}`}`]) g.actions[k] = (g.actions[k] ?? 0) + 1;
       s = G.shoot(s, t, aim).s;
     }
     g.best = Math.max(g.best, s.night.best);

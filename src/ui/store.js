@@ -17,7 +17,7 @@ export function load() {
 export const save = (s) => write(KEY, s);
 export const wipe = () => localStorage.removeItem(KEY);
 
-export const loadSettings = () => ({ volume: 0.5, mute: false, ...read(SETTINGS, {}) });
+export const loadSettings = () => ({ volume: 0.5, mute: false, speed: 1, notes: true, ...read(SETTINGS, {}) });
 export const saveSettings = (o) => write(SETTINGS, o);
 
 // 記録：増えると嬉しい数だけ（回数・最大・時間）。割合やミスの数は入れない（手順7）。

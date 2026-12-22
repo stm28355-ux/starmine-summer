@@ -24,6 +24,7 @@ export function setSlot(s, tube, i, star) {
   const sh = s.shells[tube];
   if (s.night || i < 0 || i >= sh.slots.length || sh.slots[i] === star) return s;
   if (star && freeStars(s, star) <= 0) return s;
+  if (star && star === s.fresh) s = { ...s, fresh: null };
   return withShell(s, tube, { ...sh, slots: sh.slots.map((x, k) => (k === i ? star : x)) });
 }
 // 空いている区画を、残っている星でぐるりと埋める
@@ -41,7 +42,7 @@ export function clearShell(s, tube) {
 // 芯は1つずつしか持てない。ほかの玉に入っていれば、そこから移す
 export function setCore(s, tube, core) {
   if (s.night || (core !== 'none' && !s.cores.includes(core)) || s.shells[tube].core === core) return s;
-  return { ...s, shells: s.shells.map((x, i) => (i === tube ? { ...x, core } : x.core === core && core !== 'none' ? { ...x, core: 'none' } : x)) };
+  return { ...s, fresh: core === s.fresh ? null : s.fresh, shells: s.shells.map((x, i) => (i === tube ? { ...x, core } : x.core === core && core !== 'none' ? { ...x, core: 'none' } : x)) };
 }
 
 // ---- 星屋 ----
@@ -63,7 +64,7 @@ export function buySize(s, tube) {
 export function startNight(s, id) {
   if (s.night || !opened(s, id)) return s;
   const n = s.tried[id] ?? 0;
-  return { ...s, nights: s.nights + 1, tried: { ...s.tried, [id]: n + 1 }, night: { id, n, sky: makeSky(id, n), used: [false, false, false], round: 0, shots: [], coins: 0, lit: 0, best: 0 } };
+  return { ...s, fresh: null, nights: s.nights + 1, tried: { ...s.tried, [id]: n + 1 }, night: { id, n, sky: makeSky(id, n), used: [false, false, false], round: 0, shots: [], coins: 0, lit: 0, best: 0 } };
 }
 export const rounds = (id) => CREATURES[id].rounds ?? 1;
 export const canFire = (s, tube) => !!s.night && !s.night.used[tube] && s.shells[tube].slots.some(Boolean) && !done(s.night.sky);
@@ -99,6 +100,7 @@ export function endNight(s) {
     o.awake = { ...s.awake, [n.id]: { times: (old?.times ?? 0) + 1, shots: Math.min(old?.shots ?? 99, shots), big: Math.max(old?.big ?? 0, n.best) } };
     if (!old) {
       const g = c.gift;
+      o.fresh = g.star ?? g.core ?? null;
       if (g.star) o.stars = { ...o.stars, [g.star]: (o.stars[g.star] ?? 0) + g.n };
       if (g.core) o.cores = [...o.cores, g.core];
       if (g.sight) o.sight = o.sight + g.sight;
@@ -114,9 +116,10 @@ export function nextTask(s) {
   const n = s.night;
   if (n) {
     if (nightOver(s)) return done(n.sky) ? '目をさました！' : '夜が明けた';
-    return '玉を選んで、咲かせる所を押す';
+    return '空を押して、咲かせる所を決めよう';
   }
   if (!s.awake.neko) return 'ねむり猫を花火で起こそう';
+  if (s.fresh) return `玉づくりで、教わった${(STARS[s.fresh] ?? CORES[s.fresh]).name}を詰めよう`;
   const free = Object.keys(s.stars).some((id) => freeStars(s, id) > 0) && s.shells.some((sh) => sh.slots.some((x) => !x));
   if (free) return '玉づくりで、新しい星を玉に詰めよう';
   if (!cleared(s) && opened(s, 'ryu')) return '沖の空で、天の龍が待っている';

@@ -25,7 +25,7 @@ export const LANTERNS = {
 
 export const mk = (x, y, k = 'maru', o = {}) => ({ x, y, k, add: 1, mul: 1, ...o });
 
-const reachOf = (l) => (l.k === 'oo' ? 170 : l.k === 'ko' ? 72 : REACH);
+const reachOf = (l) => (l.k === 'oo' ? 170 : l.k === 'ko' ? 66 : REACH);
 const fuseOf = (l) => (l.k === 'nure' ? FUSE * 2.6 : FUSE);
 
 // 風・火の届く長さ（玉の芯で変わる）
@@ -96,7 +96,7 @@ function cut(clouds, x, y, dx, dy, range) {
 // 戻り値：[{ id, x0,y0,x1,y1, len, fall?, hits:[{j,t}], goal:{g,t}|null }]
 export function starPaths(sky, shell, aim, half = 0) {
   const size = SIZES[shell.size];
-  const far = shell.core === 'tou' ? 1.6 : shell.core === 'omo' ? 0.7 : 1;
+  const far = shell.core === 'tou' ? 1.8 : shell.core === 'omo' ? 0.7 : 1;
   const ls = sky.lanterns, clouds = sky.clouds ?? [];
   const out = [];
   shell.slots.forEach((id, i) => {
@@ -246,9 +246,10 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
     const v = st.num ? numOf(p.id) : 0;
     ev?.push({ t, e: 'star', id: p.id, x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, len: p.len, fall: p.fall ?? 0, v });
     const at = (d) => t + d / STAR_SPEED;
-    if (p.goal && st.kind === 'light') push([at(p.goal.t), GOAL, p.goal.g, -1, v]);
-    if (p.id === 'kiku' || p.id === 'botan' || p.id === 'kamuro' || p.id === 'yanagi') for (const h of p.hits) push([at(h.t), HITL, h.j, 0, v]);
-    else if (p.id === 'hachi') { if (p.hits[0]) hop(at(p.hits[0].t), p.hits[0].j, st.hops, v); } else if (p.id === 'gin') for (const h of p.hits) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.add += v; if (l.k === 'maru') l.k = 'plus'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul }); }, 0, 0]);
+    const vf = (d) => (shell.core === 'tou' ? Math.max(1, Math.round(v * (1 + d / 70))) : v); // 遠芯：遠いほど大きい
+    if (p.goal && st.kind === 'light') push([at(p.goal.t), GOAL, p.goal.g, -1, vf(p.goal.t)]);
+    if (p.id === 'kiku' || p.id === 'botan' || p.id === 'kamuro' || p.id === 'yanagi') for (const h of p.hits) push([at(h.t), HITL, h.j, 0, vf(h.t)]);
+    else if (p.id === 'hachi') { if (p.hits[0]) hop(at(p.hits[0].t), p.hits[0].j, st.hops, vf(p.hits[0].t)); } else if (p.id === 'gin') for (const h of p.hits) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.add += v; if (l.k === 'maru') l.k = 'plus'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul }); }, 0, 0]);
     else if (p.id === 'kin') { const h = p.hits[0]; if (h) push([at(h.t), FX, (tt) => { const l = ls[h.j]; if (l.st === 2) return; l.mul += 1; if (l.k === 'maru' || l.k === 'plus') l.k = 'bai'; ev?.push({ t: tt, e: 'mark', j: h.j, add: l.add, mul: l.mul }); }, 0, 0]); } else if (p.id === 'tsuna') { if (p.hits.length > 1) push([at(p.hits[p.hits.length - 1].t), FX, (tt) => { for (let i = 1; i < p.hits.length; i++) sky.ropes.push([p.hits[i - 1].j, p.hits[i].j]); ev?.push({ t: tt, e: 'rope', js: p.hits.map((h) => h.j) }); }, 0, 0]); } else if (p.id === 'uki') push([at(p.len), FX, (tt) => { const [x, y] = free(p.x1, p.y1); ls.push({ ...mk(x, y, 'ko'), sum: 0 }); ev?.push({ t: tt, e: 'hang', j: ls.length - 1, x, y }); }, 0, 0]);
     else if (p.id === 'yose') push([at(p.len), FX, (tt) => { const mv = []; ls.forEach((l, j) => { if (l.st === 2) return; const d = Math.hypot(l.x - p.x1, l.y - p.y1); if (d > st.reach) return; const k = Math.max(d * (1 - st.pull), Math.min(d, 30)) / (d || 1); l.x = p.x1 + (l.x - p.x1) * k; l.y = p.y1 + (l.y - p.y1) * k; mv.push([j, l.x, l.y]); }); ev?.push({ t: tt, e: 'pull', x: p.x1, y: p.y1, mv }); }, 0, 0]);
     else if (p.id === 'tsugi') push([at(p.len), FX, (tt) => { const js = []; ls.forEach((l, j) => { if (l.st !== 2 || Math.hypot(l.x - p.x1, l.y - p.y1) > st.reach) return; l.st = 0; l.sum = 0; js.push(j); }); ev?.push({ t: tt, e: 'rehang', x: p.x1, y: p.y1, js }); }, 0, 0]);
@@ -259,8 +260,8 @@ export function fire(sky0, shell, aim, { log = false } = {}) {
         const r = cut(clouds, p.x1, p.y1, dx, dy, st.childRange);
         const h = along(ls, p.x1, p.y1, dx, dy, r, (l) => l.st !== 2)[0];
         const g = goalHit(sky, p.x1, p.y1, dx, dy, r);
-        if (g && (!h || g.t < h.t)) push([tt + g.t / STAR_SPEED, GOAL, g.g, -1, v]);
-        else if (h) push([tt + h.t / STAR_SPEED, HITL, h.j, 0, v]);
+        if (g && (!h || g.t < h.t)) push([tt + g.t / STAR_SPEED, GOAL, g.g, -1, vf(p.len)]);
+        else if (h) push([tt + h.t / STAR_SPEED, HITL, h.j, 0, vf(p.len)]);
       }
     }, 0, 0]);
   }

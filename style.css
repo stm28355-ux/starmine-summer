@@ -1,10 +1,118 @@
-/* 見た目は入っていない（2026-12-22 に外した）。土台の配置・枠・色・書体を使い回して、3本続けて同じ見た目になったため。
-   ここにあるのは動きに要る物だけ。見た目は docs/plan.md の「画面の顔」を決めてから、ゲームごとに一から書く。
-   前のゲームの style.css を写さない。 */
+/* 絵巻の川と夜空。画面ぜんぶが1枚の景色で、文字は木札・短冊・朱の判子・巻紙にのせる */
+:root { --ink: #2a1f3d; --shu: #d9402f; --washi: #fbf1dc; --ki: #e9c68e; --ki2: #d3a566; --ai: #16224c; --kin: #ffd76a; --mincho: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; }
-#app { user-select: none; -webkit-user-select: none; } /* ドラッグで文字を選ばせない（手順27） */
-img { -webkit-user-drag: none; }
-.dlg-back { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; }
-.dlg { background: Canvas; max-width: 95vw; max-height: 90vh; overflow: auto; } /* 透けない・画面から出ない */
+html, body { height: 100%; word-break: auto-phrase; }
+body { margin: 0; overflow: hidden; background: #131f52; color: var(--ink); font-family: var(--mincho); font-weight: 600; font-size: 15px; line-height: 1.5; }
+canvas { display: block; }
+#world, #fx, #over { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#fx { pointer-events: none; }
+#over { touch-action: none; }
+body[data-at=night] #over { cursor: crosshair; } body[data-at=map] #over { cursor: grab; } body[data-at=title] #over { cursor: pointer; }
+#app { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
+#app button, #invite, #bench, #result { pointer-events: auto; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; background: none; }
+button:disabled { cursor: default; }
+button:focus-visible { outline: 3px solid #8fe6ff; outline-offset: 2px; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
+em, i { font-style: normal; }
+
+/* 朱の判子（決める）と木札（選ぶ） */
+.han { background: var(--shu); color: #fff7ea; font-weight: 800; letter-spacing: .12em; padding: 9px 18px 9px 20px; border: 2px solid #fff0dc; outline: 2px solid var(--shu); box-shadow: 0 3px 0 3px rgba(20, 14, 50, .45); font-size: 17px; transition: transform .08s; }
+.han.big { font-size: 21px; padding: 12px 22px 12px 25px; }
+.han:hover:not(:disabled) { background: #ee5442; } .han:active:not(:disabled) { transform: translateY(3px); }
+.han:disabled { background: #7d6f86; outline-color: #7d6f86; color: #d8cfdc; border-color: #b3a8bd; }
+.kifuda { background: linear-gradient(92deg, var(--ki), #f3d9a8 45%, var(--ki2)); border: 2px solid var(--ink); clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%, 0 9px); padding: 6px 13px; font-weight: 700; }
+.kifuda:hover:not(:disabled) { filter: brightness(1.1); } .kifuda:disabled { filter: saturate(.35) brightness(.78); color: rgba(42, 31, 61, .75); }
+.kifuda.on { background: #fff3cf; box-shadow: inset 0 -5px 0 var(--shu); }
+
+/* 左上に下がる札 */
+#hang { position: absolute; left: 18px; top: 0; display: flex; gap: 9px; align-items: flex-start; }
+.fuda { writing-mode: vertical-rl; background: linear-gradient(180deg, #c99a5c, var(--ki) 22%); border: 2px solid var(--ink); border-top: 0; padding: 16px 7px 12px; font-weight: 800; letter-spacing: .14em; font-size: 15px; min-height: 86px; text-align: center; box-shadow: 0 3px 0 rgba(20, 14, 50, .35); transition: transform .12s; }
+button.fuda:hover { transform: translateY(5px); }
+.fuda.coin { writing-mode: horizontal-tb; letter-spacing: 0; display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 66px; font-size: 18px; background: linear-gradient(180deg, #a8352a, var(--shu) 25%); color: #fff7ea; padding: 12px 9px 9px; }
+.coin i { width: 25px; height: 25px; border-radius: 50%; border: 5px solid var(--kin); background: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+
+/* 右上の短冊：今やること */
+#task { position: absolute; right: 20px; top: 0; writing-mode: vertical-rl; background: linear-gradient(180deg, #ffb7a8, #fff3dc 26%, var(--washi)); border: 1px solid #b98a6a; border-top: 0; padding: 30px 9px 20px; font-size: 17px; letter-spacing: .1em; max-height: min(64vh, 380px); box-shadow: 3px 4px 0 rgba(20, 14, 50, .3); transform-origin: top; animation: sway 5s ease-in-out infinite; text-orientation: mixed; }
+#task::before { content: ""; position: absolute; top: 10px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--ai); border: 2px solid var(--shu); }
+@keyframes sway { 50% { transform: rotate(1.4deg); } }
+body.showing #task, body.showing #hang { opacity: .25; transition: opacity .4s; }
+
+/* 題名 */
+#title { position: absolute; inset: 0; }
+#title h1 { position: absolute; right: 9vw; top: 6vh; writing-mode: vertical-rl; font-size: min(12.6vh, 118px); line-height: 1.06; letter-spacing: .04em; font-weight: 800; color: #fff6df; text-shadow: 0 0 26px rgba(255, 170, 90, .75), 4px 4px 0 #a02a3a, 5px 5px 0 var(--ink); }
+#title h1 span { display: block; } #title h1 span + span { margin-top: 1.9em; color: var(--kin); }
+#title .latin { position: absolute; right: calc(9vw + min(29vh, 272px)); top: 8vh; writing-mode: vertical-rl; color: #ffe6c4; letter-spacing: .35em; font-size: 15px; font-weight: 500; opacity: .85; }
+#title .start { position: absolute; left: 0; right: 0; bottom: max(5vh, 24px); display: grid; justify-items: center; } #title .han { font-size: 27px; padding: 14px 34px 14px 40px; }
+
+/* 絵巻の上の木札 */
+#tags { position: absolute; inset: 0; overflow: hidden; }
+#tags .kifuda { position: absolute; left: 0; top: 0; padding: 5px 13px 4px; font-size: 16px; line-height: 1.25; white-space: nowrap; will-change: transform; } #tags .kifuda b { display: block; } #tags small { display: block; font-size: 12px; color: #6a3a3a; }
+#tags .closed { filter: saturate(.3) brightness(.72); } #tags .closed small { color: var(--ink); }
+#tags .done { padding-right: 38px; }
+.stamp { position: absolute; right: 7px; top: 50%; width: 23px; height: 23px; margin-top: -11.5px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; border: 2px solid currentColor; color: #a4562c; } .stamp.s1 { background: var(--kin); color: #8a3b0c; } .stamp.s2 { background: #eef3ff; color: #44557f; }
+#river { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; align-items: center; gap: 4px; }
+#river > button:not(.han) { color: #fff3d6; text-shadow: 0 1px 4px #0c1440, 0 0 8px #0c1440; padding: 5px 13px; border-bottom: 3px solid rgba(255, 240, 210, .3); font-size: 15px; } #river > button.on { border-bottom-color: var(--shu); color: var(--kin); } #river b { display: block; white-space: nowrap; }
+#river span { display: flex; gap: 4px; justify-content: center; height: 8px; } #river i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid rgba(255, 243, 214, .5); } #river i.open { border-color: #ffb0a0; background: rgba(255, 120, 90, .55); } #river i.on { background: var(--kin); border-color: var(--kin); }
+#river .kaji { border: 0 !important; font-size: 20px !important; } #river .han { margin-left: 22px; }
+
+/* 右から出る巻紙：生き物のこと */
+#invite { position: absolute; right: 0; top: 50%; width: 318px; margin-top: -232px; min-height: 420px; background: linear-gradient(90deg, #b98a5c 0 9px, #fff8e8 9px 12px, var(--washi) 12px); padding: 20px 20px 20px 32px; box-shadow: -6px 8px 0 rgba(20, 14, 50, .32); display: flex; flex-direction: column; gap: 12px; }
+#invite.in { animation: unroll .28s ease-out; } @keyframes unroll { from { transform: translateX(100%); } }
+body[data-at=map]:has(#invite:not([hidden])) #task { opacity: 0; }
+#invite h2 { font-size: 28px; font-weight: 800; border-bottom: 3px double var(--shu); padding-bottom: 4px; letter-spacing: .08em; }
+#invite .quirk { min-height: 48px; font-size: 16px; } #invite dl { display: grid; gap: 1px; margin-top: 10px; } #invite dt { font-size: 13px; color: #a3392e; margin-top: 7px; } #invite .need { font-size: 23px; font-weight: 800; line-height: 1.3; }
+.gift { display: flex; gap: 11px; align-items: center; } .gift canvas { width: 50px; height: 50px; flex: none; } .gift b { display: block; font-size: 17px; font-weight: 800; } .gift small { display: block; font-size: 13px; line-height: 1.4; }
+#invite .han { align-self: center; margin-top: auto; } .wait { margin-top: auto; text-align: center; color: #6a5a6c; }
+.x { position: absolute; right: 8px; top: 8px; width: 36px; height: 36px; font-size: 24px; line-height: 1; color: #8a3a3a; } .x:hover { background: rgba(217, 64, 47, .14); }
+
+/* 晩：川の台船 */
+#barge { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
+#barge .deck { display: flex; align-items: flex-end; gap: 10px; padding: 0 26px 12px; position: relative; }
+#barge .deck::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 47px; background: repeating-linear-gradient(0deg, transparent 0 13px, rgba(70, 30, 30, .4) 13px 15px), linear-gradient(180deg, #d59a62, #96583a); border: 2px solid var(--ink); border-bottom: 0; clip-path: polygon(0 0, 100% 0, 96.500% 100%, 3.500% 100%); }
+.tama { position: relative; width: min(94px, 14.5vh); height: min(94px, 14.5vh); transition: transform .14s; } .tama canvas { width: 100%; height: 100%; } .tama:hover:not(:disabled) { transform: translateY(-4px); } .tama.on { transform: translateY(-13px); filter: drop-shadow(0 0 9px var(--kin)); }
+.tama kbd { position: absolute; left: 0; top: 0; }
+kbd { font-family: var(--mincho); font-weight: 800; font-size: 13px; min-width: 22px; height: 22px; padding: 0 5px; display: inline-grid; place-items: center; background: var(--washi); border: 1.5px solid var(--ink); color: var(--ink); }
+.turns { display: flex; gap: 5px; align-self: center; margin: 22px 6px 0; } .turns .kifuda { width: 44px; height: 44px; padding: 0; font-size: 24px; line-height: 1; } #barge .han { align-self: center; margin-top: 20px; white-space: nowrap; }
+#barge .round { position: absolute; right: -86px; bottom: 14px; background: var(--shu); color: #fff; padding: 4px 12px; font-weight: 800; }
+body.showing #barge { opacity: .5; transition: opacity .3s; }
+#note { position: absolute; left: 18px; bottom: 14px; width: min(270px, calc(50vw - 270px)); min-height: 78px; background: var(--washi); border-left: 6px solid var(--shu); padding: 8px 12px; font-size: 14px; line-height: 1.45; pointer-events: none; } #note b { font-size: 16px; font-weight: 800; }
+
+/* 晩の終わり：下から出る巻紙 */
+#result { position: absolute; left: 50%; bottom: 0; width: min(640px, 96vw); transform: translateX(-50%); background: linear-gradient(180deg, #b98a5c 0 9px, #fff8e8 9px 12px, var(--washi) 12px); padding: 22px 26px 16px; animation: rise .35s ease-out; box-shadow: 0 -6px 0 rgba(20, 14, 50, .28); } @keyframes rise { from { transform: translate(-50%, 100%); } }
+#result h2 { font-size: 25px; font-weight: 800; letter-spacing: .06em; text-align: center; } #result .cols { display: grid; grid-template-columns: 1fr 1.25fr; gap: 26px; margin: 8px 0 14px; align-items: center; min-height: 104px; }
+#result li { display: flex; justify-content: space-between; border-bottom: 1px dashed #cda98a; } #result .sum { border-bottom: 0; font-size: 19px; font-weight: 800; color: #a02a22; } #result .gift.got { background: #ffe9b8; padding: 9px 12px; border: 2px solid var(--shu); } .huge { font-size: 38px !important; line-height: 1.15; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; }
+#result .btns { display: flex; justify-content: center; gap: 14px; align-items: center; } #result .btns .kifuda { min-width: 150px; height: 44px; }
+
+/* 玉づくりの作業台 */
+#bench { position: absolute; left: 0; right: 0; bottom: 0; height: 63vh; background: repeating-linear-gradient(1deg, transparent 0 44px, rgba(60, 24, 24, .26) 44px 46px), linear-gradient(180deg, #a96c44, #7c4634); border-top: 7px solid #d9a26a; box-shadow: 0 -3px 0 var(--ink); padding: 1.1vh 18px 8px; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 1vh; animation: up .26s ease-out; } @keyframes up { from { transform: translateY(100%); } }
+.tamas { display: grid; grid-template-columns: repeat(3, 1fr) 128px; grid-template-rows: 1fr 1fr; gap: 0 10px; min-height: 0; }
+.tamaBox { grid-row: 1 / 3; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 0; padding: 4px 6px; border: 3px solid transparent; cursor: pointer; } .tamaBox.on { border-color: #ffe0a0; background: rgba(255, 224, 160, .16); }
+.tamaBox canvas { height: 100%; max-height: 100%; aspect-ratio: 1; flex: 0 1 auto; min-width: 0; max-width: 58%; object-fit: contain; cursor: pointer; touch-action: none; } .side { color: #fff3dc; flex: 1; min-width: 0; display: grid; gap: 5px; } .side h3 { font-size: 20px; font-weight: 800; } .side p { font-size: 13.500px; line-height: 1.45; } .side p b { color: var(--kin); }
+.side .kifuda { color: var(--ink); font-size: 13px; padding: 5px 9px; } .side .row { display: flex; flex-wrap: wrap; gap: 5px; } .up { text-align: left; } .up b { font-size: 15px; } .up small { display: block; font-size: 12px; } .up em, .buy em { color: #a02a22; font-weight: 800; } .side .max { color: var(--kin); }
+.tamas > .han { align-self: end; justify-self: center; font-size: 18px; padding: 11px 13px 11px 15px; margin-bottom: 9px; } .tamas > .back { align-self: start; justify-self: center; margin-top: 9px; font-size: 14px; }
+.drawer { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; } .hako { background: #5c3228; border: 2px solid var(--ink); box-shadow: inset 0 4px 0 rgba(0, 0, 0, .3); display: grid; color: #fff3dc; min-width: 0; } .hako.on { border-color: var(--kin); box-shadow: 0 0 0 2px var(--kin); background: #7a4634; } .hako.none { opacity: .62; }
+.take { display: grid; justify-items: center; padding: 5px 2px 2px; font-size: 13px; line-height: 1.35; } .take canvas { width: 40px; height: 40px; } .take b { font-size: 14px; white-space: nowrap; } .take span { font-size: 12.500px; white-space: nowrap; } .take i { font-weight: 800; color: var(--kin); font-size: 15px; } .hako button:hover:not(:disabled) { background: rgba(255, 230, 180, .16); }
+.buy { border-top: 1.5px solid rgba(255, 230, 190, .3); font-size: 13px; padding: 3px 0; text-align: center; white-space: nowrap; } .buy em { color: #ffb8a4; } .buy:disabled { opacity: .5; }
+.cores { display: grid; grid-template-columns: 34px repeat(6, 1fr); gap: 6px; align-items: stretch; } .cores h3 { color: #fff3dc; align-self: center; justify-self: center; font-size: 19px; } .core { display: flex; gap: 7px; align-items: center; text-align: left; padding: 3px 9px; min-width: 0; } .core canvas { width: 32px; height: 32px; flex: none; } .core b { display: block; font-size: 14px; line-height: 1.25; } .core small { font-size: 12px; line-height: 1.2; display: block; }
+.say { position: absolute; left: 50%; bottom: calc(100% + 9px); transform: translateX(-50%); background: var(--washi); border-left: 6px solid var(--shu); padding: 5px 15px; font-size: 15px; width: max-content; max-width: 92vw; } .say b { margin-right: 12px; font-weight: 800; } .say.hand { background: #ffe9b8; }
+
+/* 花火帳・設定 */
+.dlg-back { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(12, 14, 50, .55); }
+.dlg { position: relative; background: var(--washi); border: 2px solid var(--ink); box-shadow: 0 0 0 7px var(--washi), 0 0 0 9px var(--shu); padding: 20px 26px 18px; max-width: 94vw; max-height: 90vh; display: flex; flex-direction: column; animation: pop .16s ease-out; } @keyframes pop { from { transform: scale(.96); opacity: 0; } }
+.dlg h2 { font-size: 25px; font-weight: 800; letter-spacing: .1em; margin-right: 40px; } .dlg [data-dlg=body] { overflow: auto; min-height: 0; } .dlg [data-dlg=foot] { display: flex; gap: 14px; justify-content: center; } .dlg [data-dlg=foot]:not(:empty) { margin-top: 15px; }
+.dlg [data-dlg=foot] button { background: var(--ki); border: 2px solid var(--ink); padding: 9px 22px; font-weight: 800; } .dlg [data-dlg=foot] button[data-main] { background: var(--shu); color: #fff; border-color: #fff0dc; outline: 2px solid var(--shu); }
+.dlg[data-kind=book] { width: min(960px, 94vw); height: min(640px, 90vh); } .tabs { display: flex; gap: 4px; border-bottom: 3px solid var(--shu); margin: 0 44px 12px 0; } .tabs button { padding: 5px 20px; font-size: 18px; font-weight: 800; } .tabs .on { background: var(--shu); color: #fff; }
+.koma { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; margin-top: 6px; } .koma li { display: flex; gap: 14px; align-items: center; } .koma canvas { width: 232px; flex: none; background: linear-gradient(180deg, #17235c, #3a4c98); border: 2px solid var(--ink); } .koma b { display: block; font-size: 18px; font-weight: 800; line-height: 1.4; margin-bottom: 4px; } .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 26px; margin-top: 22px; border-top: 1px dashed #c49a7a; padding-top: 18px; } .keys li { display: flex; align-items: center; gap: 5px; } .keys kbd { background: var(--ki); }
+.list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px 16px; } .list li { display: flex; gap: 10px; align-items: center; min-width: 0; } .list canvas { width: 62px; height: 62px; flex: none; background: radial-gradient(circle, #35468f, #1a2660); border: 1.5px solid var(--ink); } .list b { font-size: 16px; font-weight: 800; } .list p { font-size: 13.500px; line-height: 1.4; } .list small { font-size: 12.500px; color: #a3392e; } .beasts canvas { width: 108px; height: 79px; } .dlg h3 { font-size: 17px; font-weight: 800; color: #a02a22; margin: 16px 0 7px; } .dlg h3:first-child { margin-top: 0; }
+.digits { margin-top: 18px; background: #1d2a66; color: #fff3d6; padding: 9px 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; } .digits b { font-weight: 800; font-size: 17px; }
+.dlg[data-kind=settings] { width: 470px; } .dlg[data-kind=settings] [data-dlg=body] { display: grid; gap: 11px; margin-top: 12px; } .dlg[data-kind=settings] label, .dlg[data-kind=settings] [data-dlg=body] > div { display: flex; justify-content: space-between; align-items: center; min-height: 34px; } .seg { display: flex; gap: 5px; } input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--shu); } input[type=range] { width: 200px; accent-color: var(--shu); } textarea { font: 12px monospace; width: 100%; background: #fffdf6; border: 1.5px solid #a98; } .ver { font-size: 13px; color: #7a6a7c; }
+.dlg[data-kind=end] { width: min(540px, 94vw); text-align: center; } .rec { margin: 14px 0; } .rec li { display: flex; justify-content: space-between; border-bottom: 1px dashed #cda98a; padding: 4px 6px; } .rec b { font-weight: 800; font-size: 19px; } .rec b[style] { -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; } .lead { font-size: 17px; }
+
+#turn { display: none; position: absolute; left: 0; right: 0; top: 34%; text-align: center; color: #ffe6c4; font-size: 14px; }
+/* 大きい画面では、札と巻紙も一緒に大きくする */
+@media (min-width: 1600px) and (min-height: 850px) { #hang, #task, #barge, #note, #result, #invite, #river, #bench, .dlg { zoom: 1.32; } #bench { height: calc(63vh / 1.32); } #task { max-height: calc(64vh / 1.32); } .dlg { max-width: calc(94vw / 1.32); max-height: calc(90vh / 1.32); } .dlg[data-kind=book] { width: 960px; height: 640px; } #tags .kifuda { font-size: 20px; } #tags small { font-size: 15px; } #tags .done { padding-right: 42px; } .stamp { width: 28px; height: 28px; margin-top: -14px; font-size: 16px; } #title .han { font-size: 34px; } .tama { width: min(94px, 11vh); height: min(94px, 11vh); } }
+@media (max-width: 1100px) { .koma canvas { width: 180px; } .tamaBox { flex-direction: row; } .take b { font-size: 12.500px; } .take span, .buy { font-size: 12px; } .cores .core small { display: none; } .side .up small { display: none; } .tamas { grid-template-columns: repeat(3, 1fr) 104px; } .list { grid-template-columns: 1fr 1fr; } #note { width: 220px; bottom: 124px; } }
+@media (max-width: 700px) { #turn { display: block; } body[data-at=bench] #turn, body[data-at=title] #turn { display: none; } #bench { height: 76vh; overflow: auto; display: block; padding: 8px; } .tamas { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: none; } .tamaBox { grid-row: auto; grid-column: 1 / 3; } .tamaBox canvas { width: 46%; height: auto; } .tamas > .han, .tamas > .back { margin: 8px 0; align-self: center; } .drawer { grid-template-columns: repeat(4, 1fr); } .cores { grid-template-columns: 1fr 1fr; margin-top: 8px; } .cores h3 { grid-column: 1 / 3; } .core { padding: 7px 9px; } .koma, .list, .keys { grid-template-columns: 1fr; } .koma canvas { width: 130px; } .tabs button { padding: 5px 8px; font-size: 15px; } .dlg { padding: 16px 14px; } .dlg[data-kind=settings] { width: 92vw; }
+  #barge .deck { gap: 4px; padding: 0 8px 10px; } .tama { width: 66px; height: 66px; } .turns { margin: 14px 0 0; gap: 2px; } .turns .kifuda { width: 38px; } #barge .han { font-size: 16px; padding: 10px 9px 10px 11px; } #river { flex-wrap: wrap; } #river > button:not(.han) { padding: 4px 7px; font-size: 13px; } #river .han { margin: 6px 0 0; } #title h1 { font-size: 62px; right: 6vw; } #title .latin { right: 150px; } #result { padding: 20px 12px 12px; } #result .cols { gap: 12px; } #result .btns { flex-wrap: wrap; gap: 8px; } #result .btns .kifuda { min-width: 0; font-size: 14px; } #invite { width: 280px; } #note { left: 8px; bottom: 100px; } #barge .round { right: 8px; bottom: 90px; } .huge { font-size: 28px !important; } .say { font-size: 13px; } }

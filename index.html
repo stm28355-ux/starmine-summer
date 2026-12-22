@@ -3,13 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Starmine Summer</title>
+<meta name="description" content="花火師になって、夏の空の提灯へ火を移し、眠っている生き物を起こすゲーム">
+<title>スターマイン・サマー</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%231a2660'/><g stroke='%23ffd76a' stroke-width='2.4' stroke-linecap='round'><path d='M16 4v7M16 21v7M4 16h7M21 16h7M7.5 7.5l5 5M19.500 19.500l5 5M24.500 7.500l-5 5M12.500 19.500l-5 5'/></g></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
-<!-- 仮の画面。骨組み（どこに何を置くか）は入れていない。docs/plan.md の「画面の顔」を決めてから、ここに描く。
-     決めたら data-face に一言を書く（none のまま 0.2.0 に上げるとテストが止める） -->
-<body data-screen="start" data-face="none">
-<div id="app"></div>
+<body data-screen="title" data-face="絵巻の川と夜空">
+<canvas id="world"></canvas>
+<canvas id="fx"></canvas>
+<canvas id="over"></canvas>
+<div id="app">
+  <section id="title" hidden></section>
+  <nav id="tags"></nav>
+  <aside id="invite" hidden></aside>
+  <section id="barge" hidden></section>
+  <aside id="note" hidden></aside>
+  <section id="result" hidden></section>
+  <section id="bench" hidden></section>
+  <div id="task"></div>
+  <div id="hang"></div>
+  <nav id="river" hidden></nav>
+  <p id="turn">横向きにすると大きく見えます</p>
+</div>
 <div id="dialog-root"></div>
 <script type="module" src="src/ui/main.js"></script>
 </body>

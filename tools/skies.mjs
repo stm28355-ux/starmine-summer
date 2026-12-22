@@ -14,6 +14,9 @@ const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? proces
 const PER = Number(arg('--per', 14));
 // 会える頃の、ふつうの人の手持ち（空を作り替える星は使わない）
 export const refShell = (tier) => { const size = [0, 0, 1, 2, 3, 3][tier]; const n = SIZES[size].slots; return { size, core: 'none', slots: Array.from({ length: n }, (_, i) => (i % 2 && tier > 0 ? 'kamuro' : 'kiku')) }; };
+// 段3からは、作り替えの星を1つの玉に入れている人を基準にする（火だけの人は、組み方を考え直す所）
+export const refTrio = (tier) => { const a = refShell(tier); if (tier < 3) return [a, a, a]; const mixP = ['uki', 'kin', 'gin', 'kin']; return [{ ...a, core: 'oi', slots: a.slots.map((_, i) => mixP[i % 4]) }, a, a]; };
+const HARD = [0.6, 1, 1.15, 1.25, 1.3, 1.25];
 const nice = (v) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.max(1, Math.round(v / k)) * k; };
 const med = (a, p = 0.5) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
 
@@ -43,7 +46,7 @@ function pickFor(r) {
 if (arg('--id', null)) {
   const id = arg('--id');
   const c = CREATURES[id];
-  const sh = refShell(c.tier), trio = [sh, sh, sh];
+  const trio = refTrio(c.tier);
   const out = [];
   const lim = Date.now() + 45000;
   for (let seed = 1; out.length < PER && seed < 400 && Date.now() < lim; seed++) {
@@ -53,13 +56,13 @@ if (arg('--id', null)) {
     let need = 0;
     if (!c.fixed) {
       const m = Array.from({ length: 9 }, () => reach(id, sky, trio, pickFor(r)));
-      need = nice(med(m, 0.55) * (c.ease ?? 1));
-      if (!(need >= c.range[0] && need <= c.range[1])) continue;
+      need = nice(med(m, 0.55) * (c.ease ?? 1) * HARD[c.tier]);
+      if (!(need >= c.range[0] && need <= c.range[1] * (c.tier > 2 ? 20 : 2))) continue;
     }
     // 確かめ：師匠（全部試す）は起こせて、素直（当たる数が多い所）だけでは起こせない空を残す
     const real = genSky(id, seed, need);
     const rate = Array.from({ length: 6 }, () => night(real, trio, (a, b) => someAim(a, b, r, 20), c.rounds).won).filter(Boolean).length;
-    if (rate < 1 || rate > 5) continue;
+    if (rate < (c.tier ? 1 : 4) || rate > (c.tier ? 5 : 6)) continue;
     if (!night(real, trio, (a, b) => bestAim(a, b, { step: 60, turns: 2, fine: false }), c.rounds).won) continue;
     if (c.tier > 0 && night(real, trio, naiveAim, c.rounds).won) continue;
     out.push([seed, need]);

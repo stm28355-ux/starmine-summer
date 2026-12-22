@@ -4,11 +4,11 @@
 
 export const STARS = {
   kiku: { name: '菊星', kind: 'light', range: 170, num: 2, price: 12, color: '#ff8a3c', desc: 'まっすぐ飛び、最初の提灯に火をつける' },
-  kamuro: { name: '冠星', kind: 'light', range: 210, num: 1, price: 26, color: '#ffd76a', desc: '通り道の提灯ぜんぶに火をつける' },
-  botan: { name: '牡丹星', kind: 'light', range: 90, num: 12, price: 22, color: '#ff4f79', desc: '近くにしか届かないが、大きな数字を運ぶ' },
-  yanagi: { name: '柳星', kind: 'light', range: 70, fall: 270, num: 1, price: 28, color: '#e8c98a', desc: '少し飛んでから真下へ落ち、下の提灯ぜんぶに火をつける' },
-  hachi: { name: '蜂星', kind: 'light', range: 130, num: 2, hops: 4, hop: 120, price: 30, color: '#ffe14a', desc: '火をつけたら、次の提灯へ4回とび移る' },
-  senrin: { name: '千輪星', kind: 'light', range: 150, num: 1, child: 6, childRange: 75, price: 30, color: '#c58bff', desc: '提灯を飛びこえ、先で6つに分かれて火をつける' },
+  kamuro: { name: '冠星', kind: 'light', range: 210, num: 3, price: 26, color: '#ffd76a', desc: '通り道の提灯ぜんぶに火をつける' },
+  botan: { name: '牡丹星', kind: 'light', range: 90, num: 9, price: 22, color: '#ff4f79', desc: '近くにしか届かないが、大きな数字を運ぶ' },
+  yanagi: { name: '柳星', kind: 'light', range: 70, fall: 270, num: 3, price: 28, color: '#e8c98a', desc: '少し飛んでから真下へ落ち、下の提灯ぜんぶに火をつける' },
+  hachi: { name: '蜂星', kind: 'light', range: 130, num: 4, hops: 4, hop: 120, price: 30, color: '#ffe14a', desc: '火をつけたら、次の提灯へ4回とび移る' },
+  senrin: { name: '千輪星', kind: 'light', range: 150, num: 4, child: 6, childRange: 75, price: 30, color: '#c58bff', desc: '提灯を飛びこえ、先で6つに分かれて火をつける' },
   uki: { name: '浮き星', kind: 'prep', range: 130, price: 26, color: '#ff9fd0', desc: '飛んだ先に、小さな提灯を吊るす' },
   gin: { name: '銀星', kind: 'prep', range: 240, num: 5, price: 24, color: '#dfe9ff', desc: '通り道の提灯の数字を増やす' },
   kin: { name: '金星', kind: 'prep', range: 200, price: 34, color: '#ffc21a', desc: '最初に当たった提灯の倍率を1つ上げる' },
@@ -19,7 +19,7 @@ export const STARS = {
 
 export const CORES = {
   none: { name: '芯なし', desc: 'そのまま咲く' },
-  tou: { name: '遠芯', price: 90, desc: '星が 1.6 倍遠くまで飛ぶ' },
+  tou: { name: '遠芯', price: 90, desc: '星が 1.8 倍遠くまで飛ぶ。遠くの提灯ほど、大きな数字で火がつく' },
   omo: { name: '重芯', price: 110, desc: '星の数字が2.5倍。飛ぶ長さは 0.7 倍' },
   oi: { name: '追い芯', price: 140, desc: '火が途切れたら、近くの提灯へ飛び移る。3回まで' },
   kaze: { name: '風芯', price: 150, desc: '玉の上の向きへ風が吹く。火はその向きへ遠く、逆へは短く走る' },

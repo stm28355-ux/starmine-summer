@@ -33,7 +33,7 @@ export function genSky(id, seed, need = CREATURES[id].range?.[0] ?? 0) {
   } else if (c.apart) {
     // 並んだ体（きつねの尾・うみへび・龍）：波うつ線の上に並べる
     const n = c.body.length, dir = r() < 0.5 ? 1 : -1, x0 = W / 2 - dir * (c.apart * (n - 1)) / 2, ph = r() * 6.28, amp = 70 + r() * 50;
-    c.body.forEach((b, i) => goals.push({ ...base(b), x: x0 + dir * c.apart * i, y: 190 + Math.sin(ph + i * 1.5) * amp, i }));
+    c.body.forEach((b, i) => goals.push({ ...base(b), x: x0 + dir * c.apart * i, y: 200 + Math.sin(ph + i * 1.5) * amp, i }));
     if (c.order) goals.forEach((o, i) => { if (i) o.after = i - 1; });
     if (id === 'kitsune') { const p = goals.map((o) => [o.x, o.y]); const k = int(0, 2); goals.forEach((o, i) => { [o.x, o.y] = p[(i + k) % 3]; }); }
   } else {
@@ -61,6 +61,8 @@ export function genSky(id, seed, need = CREATURES[id].range?.[0] ?? 0) {
   for (let t = 0; ls.length < g.N && t < 9000; t++) {
     const x = 26 + r() * (W - 52), y = 28 + r() * (H - 56);
     if (!c.swim && spots.some((o) => Math.hypot((x - o.x) / (o.rx + 22), (y - o.y) / (o.ry + 24)) < 1)) continue;
+    if (x < 135 && y < 88) continue; // 左上は札が下がっている
+    if (!c.swim && spots.some((o) => { const below = o.y + o.ry + 62 < 498, top = below ? o.y + o.ry : o.y - o.ry - 62; return Math.abs(x - o.x) < 74 && y > top - 4 && y < top + 80; })) continue; // 木札（あと いくつ）の所は空ける
     if (holes.some((h) => Math.hypot(x - h.x, y - h.y) < h.r)) continue;
     if (ls.some((l) => Math.hypot(l.x - x, l.y - y) < gap)) continue;
     ls.push(mk(Math.round(x), Math.round(y)));

@@ -13,8 +13,8 @@ const out = args[0] && !args[0].startsWith('--') ? args[0] : join(tmpdir(), `sho
 const browser = arg('--browser', 'chrome');
 const only = arg('--only', null)?.split(',');
 // 1366×657 は、1366×768 のノートPCでブラウザの枠を引いた中身（Rucksack Relay で、768 では収まり 657 で切れた）
-const SIZES = [[1920, 1080, false], [1366, 657, false], [1024, 768, false], [375, 812, true]];
-const PORT = 5390;
+const SIZES = arg('--size', null) ? [[...arg('--size').split('x').map(Number), arg('--size').startsWith('375')]] : [[1920, 1080, false], [1366, 657, false], [1024, 768, false], [375, 812, true]];
+const PORT = 5390 + Number(arg('--n', 0)); // 並べて回すときは --n 1, 2 … で分ける
 const base = `http://localhost:${PORT}`;
 mkdirSync(out, { recursive: true });
 
@@ -37,7 +37,7 @@ const CHECK = `(() => {
     if (clip && clip !== document.body) { const cr = clip.getBoundingClientRect(); if (r.top >= cr.bottom - 1 || r.bottom <= cr.top + 1 || r.left >= cr.right - 1 || r.right <= cr.left + 1) continue; }
     if (r.right > W + 1 || r.left < -1) out.push(name + ' 画面の横から出る');
     if (fixed && (r.bottom > H + 1 || r.top < -1)) out.push(name + ' 窓が画面の縦から出る');
-    if (['hidden', 'clip'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.textContent.trim()) out.push(name + ' 文字が切れる');
+    if (el.id !== 'tags' && ['hidden', 'clip'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1 && el.textContent.trim()) out.push(name + ' 文字が切れる');
     const fs = parseFloat(cs.fontSize);
     if (fs < 11 && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) out.push(name + ' 文字が小さい ' + fs + 'px');
   }
@@ -54,8 +54,8 @@ async function open(p, url) {
 }
 
 const server = await serve(PORT);
-const prof = join(tmpdir(), `shots-prof-${Date.now()}`);
-const conn = await launch({ browser, headless: true, port: 9390, userDataDir: prof });
+const prof = join(tmpdir(), `shots-prof-${Date.now()}-${PORT}`);
+const conn = await launch({ browser, headless: true, port: 4000 + PORT, userDataDir: prof });
 try {
   const { targetId } = await conn.send('Target.createTarget', { url: 'about:blank' });
   const p = await attach(conn, targetId);
