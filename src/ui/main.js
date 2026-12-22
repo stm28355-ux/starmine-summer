@@ -11,7 +11,7 @@ import { V, PLACE_W, resize, sx, sy, wx, wy, camOf, camClamp, useWorld, useScree
 import { drawBg, clearBg } from './bg.js';
 import { drawCreature, compact, iconScale } from './beasts.js';
 import { drawLantern, drawShell, drawStar, drawCore, drawBarge, drawCrowd, clearSprites, big, lanternR, digitColor, SERIF, LINE } from './art.js';
-import { stepFx, drawFx, drawGlow, drawLabels, makeShow, clearFx, glow, ambient, setOrigin } from './fx.js';
+import { stepFx, drawFx, drawGlow, drawLabels, makeShow, clearFx, glow, ambient, setOrigin, label } from './fx.js';
 import { setAudio, wake, snd } from './sound.js';
 import { closeDialog, dialogOpen } from './dialog.js';
 import { startPlaylog, note } from './playlog.js';
@@ -132,6 +132,7 @@ function afterShot() {
   const vals = ui.live.lanterns.map((l) => l.val);
   ui.live = liveOf(app.s.night.sky); ui.live.lanterns.forEach((l, i) => { l.val = l.st === 2 ? vals[i] ?? l.val : null; });
   ui.show = null; ui.aim = null; ui.pre = null; ui.fast = false;
+  if (ui.res?.lit) label(W / 2, 236, `${ui.res.lit}個 咲いた　最大 ${big(ui.res.best)}`, digitColor(ui.res.best), 30, 2.6);
   if (G.nightOver(app.s)) { finishNight(); return; }
   ui.tube = [0, 1, 2].find((t) => G.canFire(app.s, t)); renderBarge(); renderTask();
 }
@@ -386,7 +387,8 @@ loop((ms) => {
   ui.t += dt; ui.enter += dt; app.rec.playSec += document.hidden ? 0 : ms / 1000;
   const far = Math.abs(ui.camTo - ui.cam); ui.cam += (ui.camTo - ui.cam) * (1 - Math.exp(-dt * 6)); if (far < 0.4) ui.cam = ui.camTo; if (V.cam !== ui.cam) { V.cam = ui.cam; if (app.screen === 'map') placeTags(); }
   if (app.screen === 'map') { const p = Math.max(0, Math.min(4, Math.floor((V.cam + V.vw / 2) / PLACE_W))); app.place = p; for (const b of $('river').querySelectorAll('[data-p]')) b.classList.toggle('on', +b.dataset.p === p); }
-  const rate = app.settings.speed * (ui.fast ? 3 : 1); let step = dt * (ui.show ? rate : 1);
+  const rate = app.settings.speed * (ui.fast ? 3 : 1) * (1 + Math.max(0, Math.min(1, ((ui.show?.t ?? 0) - 4) / 5)) * 0.9); // 長い連鎖は、だんだん速く走る
+  let step = dt * (ui.show ? rate : 1);
   while (step > 0) { const q = Math.min(0.03, step); ui.show?.step(q); stepFx(q); step -= q; }
   if (ui.demo != null && (ui.demo -= dt) <= 0) demo();
   if (((app.screen === 'map' && G.cleared(app.s))) && (ui.amb -= dt) < 0) { ui.amb = 0.7 + Math.random() * 1.6; ambient(V.cam + V.vw * (0.1 + Math.random() * (app.screen === 'title' ? 0.62 : 0.8)), 60 + Math.random() * 210); }
