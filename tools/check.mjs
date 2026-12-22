@@ -5,7 +5,7 @@ import { serve } from './serve.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const PORT = 5392;
+const PORT = 5380; // 写真の道具（5390〜）と重ならない番号
 const server = await serve(PORT);
 const errors = [], bad = [];
 async function browser(n, run) {

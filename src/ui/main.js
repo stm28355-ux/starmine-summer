@@ -39,7 +39,7 @@ export function go(screen, opt = {}) {
   document.body.dataset.screen = { title: '題名', map: '絵巻', night: '晩', bench: '玉づくり' }[screen];
   document.body.dataset.at = screen;
   clearFx();
-  ui.show = null; ui.hover = null; ui.over = false; ui.master = null; ui.res = null;
+  ui.show = null; ui.trail = null; ui.hover = null; ui.over = false; ui.master = null; ui.res = null;
   $('title').hidden = screen !== 'title'; $('river').hidden = screen !== 'map'; $('barge').hidden = screen !== 'night'; $('result').hidden = true; $('note').hidden = true;
   if (screen !== 'bench') closeBench();
   if (screen !== 'map') { ui.pick = null; }
@@ -124,7 +124,7 @@ function launch() {
   app.s = s; addCount(app.rec, 'shots'); addCount(app.rec, 'lit', r.lit); setMax(app.rec, 'big', r.best); setMax(app.rec, 'lit', r.lit); persist();
   ui.res = r; ui.pinned = false; $('note').hidden = true;
   for (const l of ui.live.lanterns) l.val = null;
-  ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: sh, aim, from: { x: PLACE_W / 2, y: 545 }, onDone: afterShot });
+  ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: sh, aim, from: { x: PLACE_W / 2, y: 545 }, onDone: afterShot });
   document.body.classList.add('showing'); paintBarge(); renderTask(); $('barge').querySelectorAll('.tama').forEach((b, i) => { b.disabled = true; b.classList.toggle('on', i === tube); });
 }
 function afterShot() {
@@ -132,7 +132,7 @@ function afterShot() {
   const vals = ui.live.lanterns.map((l) => l.val);
   ui.live = liveOf(app.s.night.sky); ui.live.lanterns.forEach((l, i) => { l.val = l.st === 2 ? vals[i] ?? l.val : null; });
   ui.show = null; ui.aim = null; ui.pre = null; ui.fast = false;
-  if (ui.res?.lit) label(W / 2, 236, `${ui.res.lit}個 咲いた　最大 ${big(ui.res.best)}`, digitColor(ui.res.best), 30, 2.6);
+  if (ui.res?.lit) label(W / 2, 484, `${ui.res.lit}個 咲いた　最大 ${big(ui.res.best)}`, digitColor(ui.res.best), 30, 2.6);
   if (G.nightOver(app.s)) { finishNight(); return; }
   ui.tube = [0, 1, 2].find((t) => G.canFire(app.s, t)); renderBarge(); renderTask();
 }
@@ -168,7 +168,7 @@ function master() {
     const r = fire(sky, best.sh, best.aim, { log: true });
     ui.live = liveOf(sky); $('result').hidden = true; clearFx(); note('盤', '師匠の一発');
     document.body.classList.add('showing');
-    ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: best.sh, aim: best.aim, from: { x: PLACE_W / 2, y: 545 }, onDone: () => { document.body.classList.remove('showing'); ui.show = null; ui.fast = false; $('result').hidden = false; const q = $('result').querySelector('[data-act=master]'); if (q) { q.disabled = false; q.textContent = 'もう一度見る'; } } });
+    ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell: best.sh, aim: best.aim, from: { x: PLACE_W / 2, y: 545 }, onDone: () => { document.body.classList.remove('showing'); ui.show = null; ui.fast = false; $('result').hidden = false; const q = $('result').querySelector('[data-act=master]'); if (q) { q.disabled = false; q.textContent = 'もう一度見る'; } } });
   }, 30);
 }
 // 試し打ち（玉づくりから呼ぶ）
@@ -177,7 +177,7 @@ export function practice(shell) {
   const sky = PRACTICE(); ui.live = liveOf(sky); clearFx();
   const aim = { x: 550, y: benchY(), rot: 0 };
   const r = fire(sky, shell, aim, { log: true }); if (!shell.slots.some(Boolean)) { snd.no(); return; }
-  ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell, aim, from: { x: 550, y: 330 }, onDone: () => { ui.show = null; setTimeout(() => { if (app.screen === 'bench' && !ui.show) ui.live = liveOf(PRACTICE()); }, 900); } });
+  ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell, aim, from: { x: 550, y: 330 }, onDone: () => { ui.show = null; setTimeout(() => { if (app.screen === 'bench' && !ui.show) { ui.live = liveOf(PRACTICE()); ui.trail = null; } }, 900); } });
 }
 export const benchY = () => wy(V.h * (V.w < 700 ? 0.13 : 0.19)); // 台の上に残った空の真ん中
 
@@ -185,8 +185,8 @@ export const benchY = () => wy(V.h * (V.w < 700 ? 0.13 : 0.19)); // 台の上に
 let demoN = 0;
 function demo(still) {
   const sky = genSky('suzume', 11 + demoN++ % 5, 0); sky.goals = []; sky.lanterns = sky.lanterns.filter((l) => l.x < 800);
-  ui.live = liveOf(sky); ui.enter = still ? 9 : 0; ui.demo = null; const aim = { x: 280 + (demoN * 170) % 330, y: 170 + (demoN * 60) % 120, rot: demoN * 0.3 }, shell = { size: 2, core: 'oi', slots: ['kiku', 'kiku', 'kamuro', 'kiku', 'botan', 'kiku', 'kiku', 'kamuro', 'kiku', 'botan'] };
-  const up = () => { if (app.screen !== 'title' || ui.show) return; const r = fire(sky, shell, aim, { log: true }); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell, aim, from: { x: 170, y: 530 }, onDone: () => { ui.show = null; ui.demo = 2.4; } }); };
+  ui.trail = null; ui.live = liveOf(sky); ui.enter = still ? 9 : 0; ui.demo = null; const aim = { x: 280 + (demoN * 170) % 330, y: 170 + (demoN * 60) % 120, rot: demoN * 0.3 }, shell = { size: 2, core: 'oi', slots: ['kiku', 'kiku', 'kamuro', 'kiku', 'botan', 'kiku', 'kiku', 'kamuro', 'kiku', 'botan'] };
+  const up = () => { if (app.screen !== 'title' || ui.show) return; const r = fire(sky, shell, aim, { log: true }); ui.trail = trailOf(r.log); ui.show = makeShow({ log: r.log, end: r.end, world: ui.live, shell, aim, from: { x: 170, y: 530 }, onDone: () => { ui.show = null; ui.demo = 2.4; } }); };
   if (still) { up(); skip(0.72); } else setTimeout(up, 2300);
 }
 
@@ -196,7 +196,7 @@ const skip = (part) => { const end = ui.show.end * part; for (let q = 0; q < end
 function setAim(px, py, pin) {
   const x = Math.max(12, Math.min(W - 12, wx(px) - app.place * PLACE_W)), y = Math.max(14, Math.min(H, wy(py)));
   ui.aim = { x, y, rot: ui.rot }; ui.pre = null;
-  if (pin) { if (!ui.pinned) snd.tap(); ui.pinned = true; paintBarge(); renderTask(); }
+  if (pin) { ui.trail = null; if (!ui.pinned) snd.tap(); ui.pinned = true; paintBarge(); renderTask(); }
 }
 const canAim = () => app.screen === 'night' && !ui.show && !ui.over && ui.enter > 1.2;
 function preview() {
@@ -208,6 +208,14 @@ function preview() {
   if (app.s.sight >= 1) { const li = pre.links ?? ui.live.links; let cur = new Set([...pre.hits.keys()].filter(() => true)); const seen = new Set(cur); pre.reach = new Set(); for (let k = 0; k < 3; k++) { const nx = new Set(); li.forEach((q, i) => { for (const [a, b] of q.both ? [[q.a, q.b], [q.b, q.a]] : [[q.a, q.b]]) if (cur.has(a)) { pre.reach.add(i); if (!seen.has(b)) { seen.add(b); nx.add(b); } } }); cur = nx; } }
   if (app.s.sight >= 2) { const r = fire(sky, sh, aim); pre.total = sky.goals.map((g, i) => (r.sky.goals[i].awake && !g.awake ? Infinity : r.sky.goals[i].got - g.got)); }
   return (ui.pre = pre);
+}
+
+// 火が走った道：打った後も、数字の色の光る糸として空に残す（どこを通って増えたかが分かる）
+const trailOf = (log) => log.filter((e) => ['spark', 'hop', 'jump'].includes(e.e)).map((e) => ({ a: e.from, b: e.to, g: e.goal, t: e.t1, v: e.v || 1 }));
+function drawTrail(L, goals) {
+  if (!ui.trail) return; const now = ui.show ? ui.show.t : 1e9; w.save(); w.lineCap = 'round'; w.globalCompositeOperation = 'lighter';
+  for (const e of ui.trail) { if (e.t > now) continue; const a = L.lanterns[e.a], b = e.g != null ? goals[e.g] : L.lanterns[e.b]; if (!a || !b) continue; const lg = Math.log10(1 + e.v), age = ui.show ? Math.max(0, 1 - (now - e.t) / 1.2) : 0; w.globalAlpha = 0.44 + age * 0.5; w.strokeStyle = digitColor(e.v); w.lineWidth = 1.2 + lg * 0.75 + age * 1.6; w.beginPath(); w.moveTo(a.x, a.y); w.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + (e.g != null ? 0 : 7), b.x, b.y); w.stroke(); }
+  w.restore();
 }
 
 // ---- 描く ----
@@ -266,6 +274,7 @@ function drawNight(t) {
     for (const q of L.feed) { const a = L.lanterns[q.j], g = goals[q.g]; if (!a || a.st === 2 || g.awake) continue; w.strokeStyle = `rgba(255,150,190,${0.55 * fade})`; w.lineWidth = 1.5; w.setLineDash([2, 5]); w.beginPath(); w.moveTo(a.x, a.y); w.lineTo(a.x + (g.x - a.x) * 0.72, a.y + (g.y - a.y) * 0.72); w.stroke(); w.setLineDash([]); }
     w.strokeStyle = '#8fb7ff'; w.lineWidth = 2.6; for (const [a, b] of L.ropes) { const p = L.lanterns[a], q = L.lanterns[b]; if (!p || !q || p.st === 2 || q.st === 2) continue; w.beginPath(); w.moveTo(p.x, p.y); w.quadraticCurveTo((p.x + q.x) / 2, (p.y + q.y) / 2 + 12, q.x, q.y); w.stroke(); }
   }
+  drawTrail(L, goals);
   if (L.wind) drawWind(L.wind, t);
   // 生き物
   if (!bench) { const id = app.s.night.id; w.save(); w.globalAlpha = Math.min(1, ui.enter * 1.2); L.goals.forEach((g, i) => { goals[i].face = 1; if (g.scare > 0) { goals[i].x += Math.sin(t * 60) * 5 * g.scare; g.scare -= 0.012; } }); drawCreature(w, id, goals, t); w.restore(); if (fade > 0) L.goals.forEach((g, i) => tag(o, g, goals[i], fade, pre?.total?.[i])); }
@@ -366,6 +375,7 @@ for (const id of IDS) scene(`n-${id}`, `晩：${CREATURES[id].name}`, () => atNi
 const atResult = (id, won) => { app.s = G.startNight(won ? mid() : G.newGame(), id); return () => { go('night', { now: true }); app.s = { ...app.s, night: { ...app.s.night, used: [true, true, !won], lit: 84, best: 1864, coins: 8, shots: [1, 2], sky: { ...app.s.night.sky, goals: app.s.night.sky.goals.map((g) => ({ ...g, awake: won, got: won ? g.need : g.need / 2 })) } } }; ui.live = liveOf(app.s.night.sky); finishNight(); }; };
 scene('win', '起こした（初めて）', () => atResult('kappa', true));
 scene('show', '火が走っている途中', () => { app.s = G.startNight({ ...late(), shells: mid().shells.map((x) => ({ ...x, size: 1 })) }, 'kame'); return () => { go('night', { now: true }); ui.tube = 0; ui.aim = { x: 480, y: 220, rot: 0 }; ui.pinned = true; launch(); skip(0.8); }; });
+scene('after', '打った後（火の道が残る）', () => { app.s = G.startNight({ ...late(), sight: 0, shells: mid().shells.map((x) => ({ ...x, size: 1 })) }, 'kame'); return () => { go('night', { now: true }); ui.tube = 0; ui.aim = { x: 640, y: 220, rot: 0 }; ui.pinned = true; launch(); ui.show.skip(); ui.aim = null; }; });
 scene('lose', '夜が明けた', () => atResult('neko', false));
 scene('help', '花火帳', () => { app.s = mid(); return () => { go('map', { now: true }); openHelp(); }; });
 scene('help2', '花火帳（星と芯）', () => { app.s = mid(); return () => { go('map', { now: true }); openHelp('stars'); }; });
